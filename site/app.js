@@ -1,7 +1,7 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
-import { createSync, encodeContent, readLinkToken, SyncError } from './sync.js';
+import { createSync, encodeContent, readLink, linkFuer, STANDARD_REPO, SyncError } from './sync.js';
 import { sucheOpenLibrary } from './suche.js';
 
 const $ = (s) => document.querySelector(s);
@@ -14,8 +14,18 @@ const lies = (k, d) => { try { return JSON.parse(speicher.getItem('br-' + k)) ??
 const merke = (k, v) => speicher.setItem('br-' + k, JSON.stringify(v));
 
 // Schlüssel aus einem Verbindungslink übernehmen und aus der Adresse löschen.
-const linkToken = readLinkToken(location.hash);
-if (linkToken) { localStorage.setItem('br-token', linkToken); history.replaceState(null, '', location.pathname + location.search); }
+// Ein Link mit „&repo=“ verbindet ein anderes Regal (z. B. Lauras, 21.12.2026).
+const link = readLink(location.hash);
+if (link) {
+  if (localStorage.getItem('br-repo') !== link.repo && (localStorage.getItem('br-repo') || link.repo)) {
+    // Anderes Regal: alten Stand vergessen, damit keine fremden Bücher stehen bleiben.
+    ['stand', 'schlange', 'offen', 'zuletzt'].forEach((k) => localStorage.removeItem('br-' + k));
+  }
+  localStorage.setItem('br-token', link.token);
+  if (link.repo) localStorage.setItem('br-repo', link.repo); else localStorage.removeItem('br-repo');
+  history.replaceState(null, '', location.pathname + location.search);
+}
+const repo = demo ? STANDARD_REPO : localStorage.getItem('br-repo') || STANDARD_REPO;
 
 let token = demo ? 'demo' : localStorage.getItem('br-token');
 let stand = lies('stand', null);           // letzter Stand vom Mac
@@ -60,7 +70,7 @@ function demoFetch() {
     return antwort(404, {});
   };
 }
-const sync = () => createSync(demo ? { token, fetch: demoFetch() } : { token });
+const sync = () => createSync(demo ? { token, fetch: demoFetch() } : { token, repo });
 
 // Abgleich
 async function laden() {
@@ -508,7 +518,7 @@ $('#inhalt').addEventListener('click', (e) => {
     localStorage.removeItem('br-token'); token = null; fehler = null; wechseln('verbinden'); return;
   }
   if (e.target.closest('#teilen')) {
-    const url = `${location.origin}${location.pathname}#sync=${token}`;
+    const url = linkFuer(location.origin + location.pathname, token, repo);
     if (navigator.share) navigator.share({ title: 'Bücherregal verbinden', url }).catch(() => {});
     else navigator.clipboard?.writeText(url).then(() => hinweis('Link kopiert'));
   }

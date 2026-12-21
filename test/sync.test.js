@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSync, encodeContent, decodeContent, readLinkToken, SyncError } from '../site/sync.js';
+import { createSync, encodeContent, decodeContent, readLinkToken, readLink, linkFuer, repoPruefen, STANDARD_REPO, SyncError } from '../site/sync.js';
 
 function fakeFetch(antworten) {
   const anfragen = [];
@@ -23,6 +23,20 @@ test('Umlaute gehen hin und zurück', () => {
 test('Verbindungslink', () => {
   assert.equal(readLinkToken('#sync=github_pat_ABC_123'), 'github_pat_ABC_123');
   assert.equal(readLinkToken('#anders'), null);
+});
+
+test('Verbindungslink mit eigenem Repository (Lauras Regal, 21.12.2026)', async () => {
+  assert.deepEqual(readLink('#sync=tok_1'), { token: 'tok_1', repo: null });
+  assert.deepEqual(readLink('#sync=tok_1&repo=laura-muster/regal'), { token: 'tok_1', repo: 'laura-muster/regal' });
+  assert.deepEqual(readLink('#sync=tok_1&repo=kaputt'), { token: 'tok_1', repo: null });
+  assert.equal(readLink('#anders'), null);
+  assert.equal(linkFuer('https://x.de/b/', 'tok_1', STANDARD_REPO), 'https://x.de/b/#sync=tok_1');
+  assert.equal(linkFuer('https://x.de/b/', 'tok_1', 'laura-muster/regal'), 'https://x.de/b/#sync=tok_1&repo=laura-muster/regal');
+  assert.equal(repoPruefen(' https://github.com/laura-muster/regal.git '), 'laura-muster/regal');
+  assert.equal(repoPruefen('a/b/c'), null);
+  const f = fakeFetch([[404, {}]]);
+  await createSync({ token: 'x', repo: 'laura-muster/regal', fetch: f }).ladeStand();
+  assert.match(f.anfragen[0].url, /repos\/laura-muster\/regal\/contents\/stand\.json/);
 });
 
 test('ladeStand: Kopf, Repository, 404 → null', async () => {

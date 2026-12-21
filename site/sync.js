@@ -23,13 +23,31 @@ export function decodeContent(b64) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-/** Liest den Schlüssel aus einem Verbindungslink (…/#sync=<token>). */
-export function readLinkToken(hash) {
-  const m = /^#sync=([A-Za-z0-9_]+)$/.exec(hash || '');
-  return m ? m[1] : null;
+/** Cedriks Regal. Ein anderes Regal (z. B. Lauras, 21.12.2026) kommt über den Verbindungslink. */
+export const STANDARD_REPO = 'cedrikbrhl/buecherregal-daten';
+
+/** „besitzer/name“, auch aus einer kopierten GitHub-Adresse; sonst null. */
+export function repoPruefen(eingabe) {
+  const s = String(eingabe ?? '').trim().replace(/^(https?:\/\/)?github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
 }
 
-export function createSync({ token, repo = 'cedrikbrhl/buecherregal-daten', fetch = globalThis.fetch.bind(globalThis) }) {
+/** Liest Schlüssel und Repository aus einem Verbindungslink (…/#sync=<token>[&repo=<besitzer/name>]). */
+export function readLink(hash) {
+  const m = /^#sync=([A-Za-z0-9_]+)(?:&repo=([^&]*))?$/.exec(hash || '');
+  return m ? { token: m[1], repo: m[2] ? repoPruefen(decodeURIComponent(m[2])) : null } : null;
+}
+
+export function readLinkToken(hash) {
+  return readLink(hash)?.token ?? null;
+}
+
+/** Link für ein weiteres eigenes Gerät; das Repository nur, wenn es nicht Cedriks ist. */
+export function linkFuer(basis, token, repo) {
+  return `${basis}#sync=${token}${repo && repo !== STANDARD_REPO ? `&repo=${repo}` : ''}`;
+}
+
+export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fetch.bind(globalThis) }) {
   const basis = `https://api.github.com/repos/${repo}/contents/`;
   const kopf = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   const pfad = (p) => p.split('/').map(encodeURIComponent).join('/');
