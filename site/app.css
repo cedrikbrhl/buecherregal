@@ -12,7 +12,8 @@
   }
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* Schnelles Tippen soll nicht zoomen (21.12.2026, Cedrik); Zoomen mit zwei Fingern bleibt möglich. */
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 body { margin: 0; background: var(--papier); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; }
 
