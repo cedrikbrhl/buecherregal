@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bücherregal">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f7f5f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1e1d1b" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="symbol.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+<title>Bücherregal</title>
+<!-- Bücherregal als Web-App (21.12.2026). Die Bücher liegen in einem privaten GitHub-Repository; der Schlüssel nur auf dem Gerät. -->
+</head>
+<body>
+<header id="kopf">
+  <div class="kopfzeile"><h1 id="titel">Start</h1>
+    <button type="button" class="rund" id="zumVerbinden" aria-label="Verbindung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg></button></div>
+  <div class="zahl" id="zahl"></div>
+  <input class="suchfeld" id="suche" type="search" placeholder="Titel oder Autor suchen" autocomplete="off" enterkeyhint="search">
+</header>
+<div id="verbindung"><div id="verbindungText"></div><button type="button" id="nochmal">Erneut versuchen</button></div>
+<main id="inhalt"><div class="status">Bücher werden geladen …</div></main>
+<nav>
+  <button type="button" data-tab="start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Start</button>
+  <button type="button" data-tab="gelesen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5C4.7 20 4 19.3 4 18.5z"/><path d="M13 4h5.5c.8 0 1.5.7 1.5 1.5v13c0 .8-.7 1.5-1.5 1.5H13z"/><path d="M6.5 8h2M15.5 8h2"/></svg>Gelesen</button>
+  <button type="button" data-tab="leseliste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 3.5h10c.6 0 1 .4 1 1v16l-6-4-6 4v-16c0-.6.4-1 1-1z"/></svg>Leseliste</button>
+  <button type="button" data-tab="vorschlaege"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M10 4.5l1.6 4.4 4.4 1.6-4.4 1.6L10 16.5l-1.6-4.4L4 10.5l4.4-1.6zM17.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Vorschläge</button>
+  <button type="button" data-tab="neu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>Hinzufügen</button>
+</nav>
+<div id="schleier"></div>
+<section id="blatt" aria-modal="true" role="dialog"><div class="blatt-kopf"><button type="button" class="fertig" id="zu">Fertig</button></div><div class="blatt-inhalt" id="blattInhalt"></div></section>
+<div id="hinweis" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

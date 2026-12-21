@@ -1,0 +1,182 @@
+// Logik der Web-App, gleich wie in der Mac-App (Modell.swift, Regal.anwenden). 21.12.2026.
+// Reine Funktionen ohne Browser-Zugriff, damit sie mit node:test geprüft werden können.
+
+const LISTEN = ['gelesen', 'leseliste'];
+
+/** Seitenzahl aus „382“, „364 S.“, „XIV, 204 Seiten“; „6 Bände“ → null (wie Logik.seitenZahl). */
+export function seitenZahl(text) {
+  if (text == null) return null;
+  const t = String(text).trim();
+  if (t && /^\d+$/.test(t)) { const n = parseInt(t, 10); return n > 0 ? n : null; }
+  if (!/(Seiten|S\.|\bS\b|pages|p\.)/.test(t)) return null;
+  const m = t.match(/\d+/);
+  const n = m ? parseInt(m[0], 10) : 0;
+  return n > 0 ? n : null;
+}
+
+/** Reihenfolge wie in der Mac-App: Gelesen neuestes zuerst, Leseliste Nr. 1 zuerst, Kaufen ans Ende. */
+export function sortiert(liste) {
+  return [...liste].sort((a, b) => {
+    if (a.status === 'leseliste' && b.status === 'leseliste' && (a.nochKaufen === true) !== (b.nochKaufen === true)) {
+      return a.nochKaufen === true ? 1 : -1;
+    }
+    const ja = a.jahrGelesen ?? 0, jb = b.jahrGelesen ?? 0;
+    if (ja !== jb) return jb - ja;
+    const na = a.nr ?? 0, nb = b.nr ?? 0;
+    if (na !== nb) return a.status === 'gelesen' ? nb - na : na - nb;
+    return (b.eingetragen ?? '').localeCompare(a.eingetragen ?? '');
+  });
+}
+
+function lesejahre(buecher) {
+  const j = new Map();
+  for (const b of buecher) {
+    if (b.status !== 'gelesen' || b.liestGerade === true || b.jahrGelesen == null) continue;
+    if (!j.has(b.jahrGelesen)) j.set(b.jahrGelesen, []);
+    j.get(b.jahrGelesen).push(b);
+  }
+  return [...j.keys()].sort((a, b) => a - b).map((jahr) => {
+    const l = j.get(jahr);
+    return { jahr, buecher: l.length, seiten: l.reduce((s, b) => s + (seitenZahl(b.seiten) ?? 0), 0) };
+  });
+}
+
+/** Startseite wie Logik.start. */
+export function startUeberblick(stand, anzahl = 6) {
+  const buecher = [...stand.gelesen, ...stand.leseliste];
+  const jahr = stand.jahr;
+  const jahre = lesejahre(buecher);
+  const runde = (stand.runden ?? [])[0] ?? null;
+  return {
+    lesend: sortiert(buecher.filter((b) => b.status === 'gelesen' && b.liestGerade === true)),
+    naechste: sortiert(buecher.filter((b) => b.status === 'leseliste' && b.nochKaufen !== true)).slice(0, anzahl),
+    jahr,
+    diesesJahr: jahre.find((w) => w.jahr === jahr) ?? { jahr, buecher: 0, seiten: 0 },
+    vorjahr: jahre.find((w) => w.jahr === jahr - 1) ?? null,
+    rundeName: runde?.name ?? null,
+    rundeBuecher: (runde?.buecher ?? []).slice(0, anzahl),
+  };
+}
+
+/** „3 mehr als 2025“, „So viele wie 2025“; null ohne Vorjahr. */
+export function vergleichText(w, v) {
+  if (!v) return null;
+  const d = w.buecher - v.buecher;
+  return d === 0 ? `So viele wie ${v.jahr}` : `${Math.abs(d)} ${d > 0 ? 'mehr' : 'weniger'} als ${v.jahr}`;
+}
+
+const ohneAkzent = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Suche in Titel, Autor und Reihe, ohne Groß/klein und Akzente; jedes Wort muss vorkommen. */
+export function suche(liste, text) {
+  const woerter = ohneAkzent(text).split(/\s+/).filter(Boolean);
+  if (!woerter.length) return liste;
+  return liste.filter((b) => {
+    const h = ohneAkzent(`${b.titel} ${b.untertitel ?? ''} ${b.autor} ${b.reihe ?? ''}`);
+    return woerter.every((w) => h.includes(w));
+  });
+}
+
+/** Zwei Warteschlangen vereinen: jede id einmal, nach Zeit (dann id) sortiert (wie Abgleich.zusammen). */
+export function zusammenAenderungen(a, b) {
+  const m = new Map();
+  for (const x of [...a, ...b]) if (!m.has(x.id)) m.set(x.id, x);
+  return [...m.values()].sort((x, y) => (x.zeit < y.zeit ? -1 : x.zeit > y.zeit ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+}
+
+const heute = () => new Date().toISOString().slice(0, 10);
+const gleicheGruppe = (a, b) => a.status === b.status && (a.status !== 'gelesen' || (a.jahrGelesen ?? null) === (b.jahrGelesen ?? null));
+
+function naechsteNr(buecher, status, jahr) {
+  const p = buecher.filter((b) => b.status === status && (status !== 'gelesen' || (b.jahrGelesen ?? null) === (jahr ?? null)));
+  return Math.max(0, ...p.map((b) => b.nr ?? 0)) + 1;
+}
+
+/** Nummern der alten Gruppe ohne Lücken neu vergeben (wie Logik.lueckenSchliessen). */
+function lueckenSchliessen(buecher, muster) {
+  const gruppe = sortiert(buecher.filter((b) => gleicheGruppe(b, muster)));
+  const nr = new Map(gruppe.map((b, i) => [b.id, b.status === 'gelesen' ? gruppe.length - i : i + 1]));
+  return buecher.map((b) => (nr.has(b.id) ? { ...b, nr: nr.get(b.id) } : b));
+}
+
+function ohneLeer(b) {
+  const x = { ...b };
+  for (const k of Object.keys(x)) if (x[k] === undefined) delete x[k];
+  return x;
+}
+
+/** Eine Änderung auf { buecher, runden } anwenden; unpassende Änderungen werden übersprungen (wie Regal.anwenden). */
+function eine(z, a) {
+  if (a.neu) {
+    const n = a.neu;
+    if (z.buecher.some((b) => b.id === n.buchId) || !LISTEN.includes(n.status)) return z;
+    const jahr = n.status === 'gelesen' ? (n.jahr ?? null) : null;
+    const b = ohneLeer({
+      id: n.buchId, titel: n.titel, autor: (n.autor ?? '').trim() || 'Unbekannt', status: n.status,
+      jahrGelesen: jahr, nr: naechsteNr(z.buecher, n.status, jahr), eingetragen: heute(),
+      isbn: n.isbn || undefined, coverUrl: n.coverUrl || undefined,
+      nochKaufen: n.status === 'leseliste' && n.kaufen ? true : undefined,
+      liestGerade: n.status === 'gelesen' && n.lesend ? true : undefined,
+      bewertung: n.status === 'gelesen' && !n.lesend && n.sterne >= 1 && n.sterne <= 5 ? n.sterne : undefined,
+    });
+    return { ...z, buecher: [...z.buecher, b] };
+  }
+  const x = a.aktion;
+  if (!x) return z;
+  if (x.aktion === 'annehmen' || x.aktion === 'ablehnen') {
+    const runde = z.runden.find((r) => r.buecher.some((b) => b.id === x.id));
+    if (!runde) return z;
+    const v = runde.buecher.find((b) => b.id === x.id);
+    const runden = z.runden.map((r) => ({ ...r, buecher: r.buecher.filter((b) => b.id !== x.id) })).filter((r) => r.buecher.length);
+    if (x.aktion === 'ablehnen') return { ...z, runden };
+    if (!LISTEN.includes(x.text)) return z;
+    const jahr = x.text === 'gelesen' ? (x.jahr ?? null) : null;
+    const b = ohneLeer({ ...v, runde: undefined, status: x.text, jahrGelesen: jahr,
+      nochKaufen: x.an === true && x.text === 'leseliste' ? true : undefined,
+      nr: naechsteNr(z.buecher, x.text, jahr), eingetragen: heute() });
+    return { buecher: [...z.buecher, b], runden };
+  }
+  const alt = z.buecher.find((b) => b.id === x.id);
+  if (!alt) return z;
+  const setze = (f) => ({ ...z, buecher: z.buecher.map((b) => (b.id === x.id ? ohneLeer(f({ ...b })) : b)) });
+  switch (x.aktion) {
+    case 'bewerten':
+      if (!(x.zahl >= 0 && x.zahl <= 5) || alt.status !== 'gelesen') return z;
+      return setze((b) => ({ ...b, bewertung: x.zahl === 0 ? undefined : x.zahl }));
+    case 'kaufen':
+      if (alt.status !== 'leseliste') return z;
+      return setze((b) => ({ ...b, nochKaufen: x.an === true ? true : undefined }));
+    case 'lesend':
+      if (alt.status !== 'gelesen') return z;
+      return setze((b) => ({ ...b, liestGerade: x.an === true ? true : undefined }));
+    case 'notiz': {
+      const t = (x.text ?? '').trim();
+      return setze((b) => ({ ...b, notiz: t || undefined }));
+    }
+    case 'jahr': {
+      if (alt.status !== 'gelesen' || (alt.jahrGelesen ?? null) === (x.jahr ?? null)) return z;
+      const neu = setze((b) => ({ ...b, jahrGelesen: x.jahr ?? null, nr: naechsteNr(z.buecher, 'gelesen', x.jahr ?? null) }));
+      return { ...neu, buecher: lueckenSchliessen(neu.buecher, alt) };
+    }
+    case 'status': {
+      const s = x.text;
+      if (!LISTEN.includes(s) || alt.status === s) {
+        return s === 'gelesen' && alt.status === 'gelesen' ? eine(z, { aktion: { ...x, aktion: 'jahr' } }) : z;
+      }
+      const jahr = s === 'gelesen' ? (x.jahr ?? null) : null;
+      const neu = setze((b) => ({ ...b, status: s, jahrGelesen: jahr, nr: naechsteNr(z.buecher, s, jahr),
+        nochKaufen: s === 'leseliste' ? b.nochKaufen : undefined, liestGerade: s === 'gelesen' ? b.liestGerade : undefined }));
+      return { ...neu, buecher: lueckenSchliessen(neu.buecher, alt) };
+    }
+    default:
+      return z;
+  }
+}
+
+/** Stand vom Mac plus noch nicht übernommene Änderungen vom iPhone; das Original bleibt unverändert. */
+export function anwenden(stand, aenderungen) {
+  let z = { buecher: [...stand.gelesen, ...stand.leseliste], runden: stand.runden ?? [] };
+  for (const a of zusammenAenderungen(aenderungen, [])) z = eine(z, a);
+  return { ...stand, gelesen: z.buecher.filter((b) => b.status === 'gelesen'),
+    leseliste: z.buecher.filter((b) => b.status === 'leseliste'), runden: z.runden };
+}

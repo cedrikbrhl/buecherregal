@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { anwenden, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
+
+let n = 0;
+const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
+  jahrGelesen: o.jahr === undefined ? 2026 : o.jahr, nr: o.nr ?? null, eingetragen: o.eingetragen ?? '2026-12-19', ...o.mehr });
+const standAus = (buecher, runden = []) => ({ version: 1, erzeugt: 'x', jahr: 2026, cover: {},
+  gelesen: buecher.filter((b) => b.status === 'gelesen'), leseliste: buecher.filter((b) => b.status === 'leseliste'), runden });
+const ae = (id, zeit, aktion) => ({ id, zeit, aktion });
+
+test('Startseite wie Logik.start', () => {
+  const lesend = buch('Jetzt', { mehr: { liestGerade: true } });
+  const k = buch('Kaufen', { status: 'leseliste', jahr: null, nr: 1, mehr: { nochKaufen: true } });
+  const l2 = buch('Als Zweites', { status: 'leseliste', jahr: null, nr: 3 });
+  const l1 = buch('Als Erstes', { status: 'leseliste', jahr: null, nr: 2 });
+  const alt = buch('Alt', { jahr: 2025, nr: 1, mehr: { seiten: '300 Seiten' } }), alt2 = buch('Alt2', { jahr: 2025, nr: 2 });
+  const neu1 = buch('Neu1', { nr: 1, mehr: { seiten: '382' } }), neu2 = buch('Neu2', { nr: 2, mehr: { seiten: 'XIV, 204 S.' } });
+  const runden = [{ name: 'Runde 2', buecher: [buch('V2', { status: 'leseliste', jahr: null })] }, { name: 'Runde 1', buecher: [] }];
+  const s = startUeberblick(standAus([lesend, k, l2, l1, alt, alt2, neu1, neu2], runden), 3);
+  assert.deepEqual(s.lesend.map((b) => b.titel), ['Jetzt']);
+  assert.deepEqual(s.naechste.map((b) => b.titel), ['Als Erstes', 'Als Zweites']);
+  assert.equal(s.diesesJahr.buecher, 2);
+  assert.equal(s.diesesJahr.seiten, 382 + 204);
+  assert.equal(s.vorjahr.buecher, 2);
+  assert.equal(vergleichText(s.diesesJahr, s.vorjahr), 'So viele wie 2025');
+  assert.equal(vergleichText({ jahr: 2026, buecher: 5 }, { jahr: 2025, buecher: 2 }), '3 mehr als 2025');
+  assert.equal(vergleichText({ jahr: 2026, buecher: 1 }, { jahr: 2025, buecher: 2 }), '1 weniger als 2025');
+  assert.equal(vergleichText({ jahr: 2026, buecher: 1 }, null), null);
+  assert.equal(s.rundeName, 'Runde 2');
+  const leer = startUeberblick(standAus([]));
+  assert.equal(leer.diesesJahr.buecher, 0); assert.equal(leer.vorjahr, null); assert.equal(leer.rundeName, null);
+});
+
+test('seitenZahl wie Logik.seitenZahl', () => {
+  assert.equal(seitenZahl('382'), 382);
+  assert.equal(seitenZahl('364 S.'), 364);
+  assert.equal(seitenZahl('6 Bände'), null);
+  assert.equal(seitenZahl(null), null);
+});
+
+test('sortiert: Gelesen neuestes Jahr und höchste Nr zuerst, Leseliste Nr 1 zuerst, Kaufen ans Ende', () => {
+  const a = buch('a', { jahr: 2025, nr: 5 }), b = buch('b', { jahr: 2026, nr: 1 }), c = buch('c', { jahr: 2026, nr: 2 });
+  assert.deepEqual(sortiert([a, b, c]).map((x) => x.titel), ['c', 'b', 'a']);
+  const k = buch('k', { status: 'leseliste', jahr: null, nr: 1, mehr: { nochKaufen: true } });
+  const l = buch('l', { status: 'leseliste', jahr: null, nr: 2 }), m = buch('m', { status: 'leseliste', jahr: null, nr: 3 });
+  assert.deepEqual(sortiert([m, k, l]).map((x) => x.titel), ['l', 'm', 'k']);
+});
+
+test('mehrere Änderungen in Reihenfolge der Zeit', () => {
+  const b = buch('B', { id: 'b' });
+  const s = anwenden(standAus([b]), [ae('2', '2026-12-21T10:00:02Z', { id: 'b', aktion: 'bewerten', zahl: 5 }),
+    ae('1', '2026-12-21T10:00:01Z', { id: 'b', aktion: 'bewerten', zahl: 3 })]);
+  assert.equal(s.gelesen[0].bewertung, 5);
+  assert.equal(b.bewertung, undefined, 'Original bleibt unverändert');
+});
+
+test('Änderung für fehlendes Buch wird ignoriert', () => {
+  const s = anwenden(standAus([buch('B', { id: 'b' })]), [ae('1', 't', { id: 'weg', aktion: 'bewerten', zahl: 4 })]);
+  assert.equal(s.gelesen.length, 1);
+});
+
+test('Aktionen wie Regal.anwenden', () => {
+  const st = standAus([buch('G', { id: 'g', nr: 1 }), buch('L', { id: 'l', status: 'leseliste', jahr: null, nr: 1 }),
+    buch('L2', { id: 'l2', status: 'leseliste', jahr: null, nr: 2, mehr: { nochKaufen: true } })]);
+  let s = anwenden(st, [ae('1', 't1', { id: 'l', aktion: 'status', text: 'gelesen', jahr: 2026 })]);
+  assert.equal(s.leseliste.length, 1);
+  const l = s.gelesen.find((b) => b.id === 'l');
+  assert.equal(l.jahrGelesen, 2026); assert.equal(l.nr, 2);
+  assert.equal(sortiert(s.gelesen)[0].id, 'l', 'neu Gelesenes oben');
+  s = anwenden(st, [ae('1', 't1', { id: 'l2', aktion: 'status', text: 'gelesen', jahr: null })]);
+  const l2 = s.gelesen.find((b) => b.id === 'l2');
+  assert.equal(l2.jahrGelesen, null); assert.equal(l2.nochKaufen, undefined, 'Kaufen-Markierung fällt weg');
+  s = anwenden(st, [ae('1', 't', { id: 'g', aktion: 'lesend', an: true }), ae('2', 'u', { id: 'g', aktion: 'notiz', text: '  Toll ' })]);
+  assert.equal(s.gelesen[0].liestGerade, true); assert.equal(s.gelesen[0].notiz, 'Toll');
+  s = anwenden(st, [ae('1', 't', { id: 'l2', aktion: 'kaufen', an: false }), ae('2', 'u', { id: 'g', aktion: 'bewerten', zahl: 0 })]);
+  assert.equal(s.leseliste.find((b) => b.id === 'l2').nochKaufen, undefined);
+  assert.equal(s.gelesen[0].bewertung, undefined);
+  s = anwenden(st, [ae('1', 't', { id: 'g', aktion: 'jahr', jahr: 2024 })]);
+  assert.equal(s.gelesen[0].jahrGelesen, 2024);
+  s = anwenden(st, [ae('1', 't', { id: 'l', aktion: 'bewerten', zahl: 3 })]);
+  assert.equal(s.leseliste.find((b) => b.id === 'l').bewertung, undefined, 'Leseliste kann nicht bewertet werden');
+});
+
+test('annehmen und ablehnen entfernen den Vorschlag aus der Runde', () => {
+  const v = buch('V', { id: 'v', status: 'leseliste', jahr: null, mehr: { runde: 'R', grund: 'weil' } });
+  const w = buch('W', { id: 'w', status: 'leseliste', jahr: null, mehr: { runde: 'R' } });
+  const st = standAus([], [{ name: 'R', buecher: [v, w] }]);
+  let s = anwenden(st, [ae('1', 't', { id: 'v', aktion: 'annehmen', text: 'leseliste', an: true })]);
+  assert.deepEqual(s.runden[0].buecher.map((b) => b.id), ['w']);
+  assert.equal(s.leseliste[0].id, 'v'); assert.equal(s.leseliste[0].nochKaufen, true); assert.equal(s.leseliste[0].runde, undefined);
+  s = anwenden(st, [ae('1', 't', { id: 'v', aktion: 'annehmen', text: 'gelesen', jahr: 2025 }),
+    ae('2', 'u', { id: 'w', aktion: 'ablehnen' })]);
+  assert.equal(s.runden.length, 0, 'leere Runde verschwindet');
+  assert.equal(s.gelesen[0].jahrGelesen, 2025);
+});
+
+test('neu erscheint in der Leseliste am Ende, doppelt nur einmal', () => {
+  const st = standAus([buch('L', { status: 'leseliste', jahr: null, nr: 4 })]);
+  const neu = { id: 'n1', zeit: 't', neu: { buchId: 'B1', titel: 'Neu', autor: 'X', status: 'leseliste', kaufen: true, coverUrl: 'https://c/1.jpg' } };
+  const s = anwenden(st, [neu, { ...neu, id: 'n2' }]);
+  assert.equal(s.leseliste.length, 2);
+  const b = s.leseliste.find((x) => x.id === 'B1');
+  assert.equal(b.nr, 5); assert.equal(b.nochKaufen, true); assert.equal(b.coverUrl, 'https://c/1.jpg');
+  const g = anwenden(st, [{ id: 'n3', zeit: 't', neu: { buchId: 'B2', titel: 'G', autor: '', status: 'gelesen', jahr: 2026, sterne: 4 } }]);
+  assert.equal(g.gelesen[0].bewertung, 4); assert.equal(g.gelesen[0].autor, 'Unbekannt');
+});
+
+test('suche ohne Akzente in Titel und Autor', () => {
+  const l = [buch('Der Leuchtturm', { autor: 'Anna Moers' }), buch('Élan', { autor: 'Joël Dicker' })];
+  assert.deepEqual(suche(l, 'elan').map((b) => b.titel), ['Élan']);
+  assert.deepEqual(suche(l, 'joel').map((b) => b.titel), ['Élan']);
+  assert.deepEqual(suche(l, 'moers').map((b) => b.titel), ['Der Leuchtturm']);
+});
+
+test('zusammenAenderungen nach id, sortiert nach Zeit', () => {
+  const z = zusammenAenderungen([ae('a', '1'), ae('b', '3')], [ae('b', '3'), ae('c', '2')]);
+  assert.deepEqual(z.map((x) => x.id), ['a', 'c', 'b']);
+});

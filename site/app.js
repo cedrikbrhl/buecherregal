@@ -1,0 +1,521 @@
+// Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
+// Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
+import { anwenden, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
+import { createSync, encodeContent, readLinkToken, SyncError } from './sync.js';
+import { sucheOpenLibrary } from './suche.js';
+
+const $ = (s) => document.querySelector(s);
+const jetzt = new Date().getFullYear();
+const namen = { start: 'Start', gelesen: 'Gelesen', leseliste: 'Leseliste', vorschlaege: 'Vorschläge', neu: 'Hinzufügen', verbinden: 'Verbindung' };
+const demo = new URLSearchParams(location.search).has('demo');
+const speicher = demo ? sessionStorage : localStorage;
+// Alle Schlüssel mit „br-“: Die Trainings-App teilt sich die Adresse und damit den Speicher.
+const lies = (k, d) => { try { return JSON.parse(speicher.getItem('br-' + k)) ?? d; } catch { return d; } };
+const merke = (k, v) => speicher.setItem('br-' + k, JSON.stringify(v));
+
+// Schlüssel aus einem Verbindungslink übernehmen und aus der Adresse löschen.
+const linkToken = readLinkToken(location.hash);
+if (linkToken) { localStorage.setItem('br-token', linkToken); history.replaceState(null, '', location.pathname + location.search); }
+
+let token = demo ? 'demo' : localStorage.getItem('br-token');
+let stand = lies('stand', null);           // letzter Stand vom Mac
+let schlange = lies('schlange', []);       // Warteschlange auf GitHub (vom Mac noch nicht übernommen)
+let offen = lies('offen', []);             // eigene Änderungen, noch nicht hochgeladen
+let zuletzt = lies('zuletzt', null);       // Zeit des letzten Abgleichs
+let fehler = null;                         // { kind, text }
+let tab = namen[localStorage.getItem('br-tab')] && localStorage.getItem('br-tab') !== 'verbinden' ? localStorage.getItem('br-tab') : 'start';
+if (!token) tab = 'verbinden';
+let suche = '';
+let blatt = null;
+let gelesenWahl = false;
+let neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
+let beschaeftigt = false;
+let laedt = false;
+
+const esc = (s) => String(s ?? '').replace(/[\u0080-\u009f]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const anzahl = (n) => `${n} ${n === 1 ? 'Buch' : 'Bücher'}`;
+const sterne = (n) => (n ? '★'.repeat(n) : '');
+const reihe = (b) => (b.reihe ? (b.band ? `${b.reihe} · Band ${b.band}` : b.reihe) : '');
+const zahlText = (n) => n.toLocaleString('de-DE');
+const uhrzeit = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const genre = (b) => (b.genre ? String(b.genre).split(/[,;]/)[0].trim() : '');
+
+/** Was die App zeigt: Stand vom Mac plus alle noch nicht übernommenen Änderungen. */
+let ansicht = null;
+function neuBerechnen() { ansicht = stand ? anwenden(stand, zusammenAenderungen(schlange, offen)) : null; }
+neuBerechnen();
+
+// Demo (?demo=1): dieselbe Oberfläche mit einer Kopie unter demo/, nichts geht ins Netz.
+function demoFetch() {
+  const echt = globalThis.fetch.bind(globalThis);
+  return async (url, opts = {}) => {
+    const pfad = decodeURIComponent(new URL(url).pathname.split('/contents/')[1] ?? '');
+    const antwort = (status, body) => ({ status, ok: status < 300, json: async () => body, arrayBuffer: async () => body });
+    if (opts.method === 'PUT') { sessionStorage.setItem('demo:' + pfad, JSON.parse(opts.body).content); return antwort(200, {}); }
+    if (pfad.startsWith('cover/')) { const r = await echt(`demo/${pfad}`); return antwort(r.status, await r.arrayBuffer()); }
+    const da = sessionStorage.getItem('demo:' + pfad);
+    if (da) return antwort(200, { sha: String(da.length), content: da });
+    if (pfad === 'stand.json') { const r = await echt('demo/stand.json'); return r.ok ? antwort(200, { sha: 'd', content: encodeContent(await r.json()) }) : antwort(404, {}); }
+    return antwort(404, {});
+  };
+}
+const sync = () => createSync(demo ? { token, fetch: demoFetch() } : { token });
+
+// Abgleich
+async function laden() {
+  if (!token || laedt) return;
+  laedt = true;
+  try {
+    const s = sync();
+    const [st, q] = await Promise.all([s.ladeStand(), s.ladeAenderungen()]);
+    if (st) { stand = st; merke('stand', st); }
+    schlange = q; merke('schlange', q);
+    if (offen.length) await hochladen(s);
+    fehler = null;
+    zuletzt = new Date().toISOString(); merke('zuletzt', zuletzt);
+    if (!st) fehler = { kind: 'leer', text: 'Noch kein Stand vom Mac. In der Mac-App einmal „Mit GitHub abgleichen“ wählen.' };
+  } catch (e) {
+    fehler = { kind: e instanceof SyncError ? e.kind : 'other', text: e.message };
+  } finally {
+    laedt = false;
+  }
+  neuBerechnen();
+  // Das Formular unter „Hinzufügen“ nicht neu zeichnen, sonst geht beim Tippen die Tastatur zu.
+  if (tab !== 'neu') zeichnen(); else zustandZeigen();
+  if (blatt && document.activeElement?.id !== 'notiz') blattZeichnen();
+}
+
+async function hochladen(s = sync()) {
+  const mit = [...offen];
+  const q = await s.senden(mit);
+  const ids = new Set(mit.map((x) => x.id));
+  offen = offen.filter((x) => !ids.has(x.id)); merke('offen', offen);
+  schlange = q; merke('schlange', q);
+}
+
+function einreihen(eintrag, text) {
+  offen.push({ id: crypto.randomUUID(), zeit: new Date().toISOString(), ...eintrag });
+  merke('offen', offen);
+  neuBerechnen(); zeichnen(); if (blatt) blattZeichnen();
+  if (text) hinweis(text);
+  hochladen().then(() => { fehler = null; }).catch((e) => { fehler = { kind: e.kind ?? 'other', text: e.message }; }).finally(() => { neuBerechnen(); zustandZeigen(); });
+}
+const aendern = (aktion, text) => einreihen({ aktion }, text);
+
+function zustandZeigen() {
+  const ohneNetz = fehler && fehler.kind !== 'leer';
+  $('#verbindung').classList.toggle('zeigen', !!fehler && tab !== 'verbinden');
+  $('#verbindungText').textContent = !fehler ? '' : fehler.kind === 'auth' ? 'Der Schlüssel passt nicht mehr. Bitte unter „Verbindung“ neu eintragen.'
+    : fehler.kind === 'offline' ? `Keine Verbindung.${offen.length ? ' Deine Änderungen werden später hochgeladen.' : ''}` : fehler.text;
+  $('#nochmal').style.display = fehler?.kind === 'leer' ? 'none' : '';
+  $('#zumVerbinden').classList.toggle('warn', !!ohneNetz);
+  if (tab === 'verbinden') $('#inhalt').innerHTML = verbindenSeite();
+}
+
+function hinweis(text) {
+  const h = $('#hinweis');
+  h.textContent = text;
+  h.classList.add('zeigen');
+  clearTimeout(hinweis.t);
+  hinweis.t = setTimeout(() => h.classList.remove('zeigen'), 2400);
+}
+
+function finde(id) {
+  if (!ansicht) return null;
+  for (const b of ansicht.gelesen) if (b.id === id) return { b, art: 'buch' };
+  for (const b of ansicht.leseliste) if (b.id === id) return { b, art: 'buch' };
+  for (const r of ansicht.runden) for (const b of r.buecher) if (b.id === id) return { b, art: 'vorschlag' };
+  return null;
+}
+
+// Cover: aus dem privaten Repository, einmal geladen und im Gerät gespeichert (Name + Prüfsumme).
+const coverURLs = new Map();
+const ohneCover = (titel) => Object.assign(document.createElement('div'), { className: 'ohne', textContent: titel });
+let warten = Promise.resolve();
+async function coverHolen(name, sha) {
+  const schluessel = `https://cover.buecherregal/${encodeURIComponent(name)}@${sha}`;
+  if (coverURLs.has(schluessel)) return coverURLs.get(schluessel);
+  const cache = 'caches' in globalThis ? await caches.open('regal-cover-v1') : null;
+  let blob = cache ? await (await cache.match(schluessel))?.blob() : null;
+  if (!blob) {
+    // Höchstens ein Cover zur Zeit laden: schont das Limit von GitHub.
+    const dran = warten.then(() => sync().coverDaten(name));
+    warten = dran.catch(() => {});
+    blob = new Blob([await dran], { type: 'image/jpeg' });
+    if (cache) await cache.put(schluessel, new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+  }
+  const url = URL.createObjectURL(blob);
+  coverURLs.set(schluessel, url);
+  return url;
+}
+const beobachter = 'IntersectionObserver' in globalThis ? new IntersectionObserver((eintraege) => {
+  for (const e of eintraege) if (e.isIntersecting) { beobachter.unobserve(e.target); coverSetzen(e.target); }
+}, { rootMargin: '400px' }) : null;
+function coverSetzen(img) {
+  coverHolen(img.dataset.cover, img.dataset.sha).then((u) => { img.src = u; }).catch(() => img.replaceWith(ohneCover(img.dataset.titel)));
+}
+function coverFuellen(wurzel) {
+  wurzel.querySelectorAll('img[data-cover]:not([src])').forEach((img) => (beobachter ? beobachter.observe(img) : coverSetzen(img)));
+}
+
+function huelle(b, extra = '') {
+  const sha = b.cover && ansicht?.cover?.[b.cover];
+  let bild;
+  if (sha) bild = `<img data-cover="${esc(b.cover)}" data-sha="${esc(sha)}" data-titel="${esc(b.titel)}" alt="" decoding="async">`;
+  else if (b.coverUrl) bild = `<img src="${esc(b.coverUrl)}" alt="" loading="lazy" decoding="async">`;
+  else bild = `<div class="ohne">${esc(b.titel)}</div>`;
+  return `<div class="huelle">${bild}${extra}</div>`;
+}
+
+function karte(b, mitNr) {
+  let extra = '';
+  if (mitNr && b.nr && b.jahrGelesen) extra += `<span class="nr">${b.nr}</span>`;
+  if (b.liestGerade) extra += `<span class="marke lesen">Lese ich</span>`;
+  else if (b.nochKaufen) extra += `<span class="marke">Noch kaufen</span>`;
+  return `<button type="button" class="karte" data-id="${esc(b.id)}">${huelle(b, extra)}
+    <div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}</div>${b.bewertung ? `<div class="sterne">${sterne(b.bewertung)}</div>` : ''}</button>`;
+}
+
+function abschnitt(name, buecher, mitNr) {
+  if (!buecher.length) return '';
+  return `<section class="abschnitt"><h2>${esc(name)}<small>${anzahl(buecher.length)}</small></h2><div class="raster">${buecher.map((b) => karte(b, mitNr)).join('')}</div></section>`;
+}
+
+function vzeile(b, text) {
+  return `<button type="button" class="vzeile" data-id="${esc(b.id)}">${huelle(b)}<div class="text">
+    <div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}${genre(b) ? ' · ' + esc(genre(b)) : ''}</div>${text ? `<div class="klein">${esc(text)}</div>` : ''}</div></button>`;
+}
+
+function startSeite() {
+  const s = startUeberblick(ansicht, 10);
+  let html = '<div class="start">';
+  for (const b of s.lesend) {
+    const f = [genre(b), seitenZahl(b.seiten) ? `${seitenZahl(b.seiten)} Seiten` : ''].filter(Boolean);
+    html += `<section class="lesend"><h2>Lese ich gerade</h2><div class="zeile2"><button type="button" class="karte" data-id="${esc(b.id)}">${huelle(b)}</button>
+      <div><div class="t2">${esc(b.titel)}</div><div class="a2">${esc(b.autor)}</div>${f.map((x) => `<div class="f2">${esc(x)}</div>`).join('')}
+      <button type="button" class="klein-knopf" data-fertig="${esc(b.id)}">Fertig gelesen</button></div></div></section>`;
+  }
+  const v = vergleichText(s.diesesJahr, s.vorjahr);
+  html += `<section class="jahrkasten"><div class="j">${s.jahr}</div><div class="zahlen"><div><b>${s.diesesJahr.buecher}</b><span>${s.diesesJahr.buecher === 1 ? 'Buch' : 'Bücher'}</span></div>
+    <div><b>${zahlText(s.diesesJahr.seiten)}</b><span>Seiten</span></div></div>${v ? `<div class="v">${esc(v)}</div>` : ''}</section>`;
+  const band = (titel, unter, liste, ziel) => (liste.length ? `<section><div class="reihe-kopf"><h2>${esc(titel)}</h2><button type="button" data-ziel="${ziel}">Alle</button></div>
+    ${unter ? `<div class="reihe-unter">${esc(unter)}</div>` : ''}<div class="band">${liste.map((b) => karte(b, false)).join('')}</div></section>` : '');
+  html += band('Als Nächstes', null, s.naechste, 'leseliste');
+  html += band('Neue Vorschläge', s.rundeName === 'Frühere Vorschläge' ? null : s.rundeName, s.rundeBuecher, 'vorschlaege');
+  return html + '</div>';
+}
+
+function verbindenSeite() {
+  const n = offen.length;
+  const zustand = !token ? 'Nicht verbunden' : laedt ? 'Wird abgeglichen …' : fehler && fehler.kind !== 'leer' ? fehler.text : zuletzt ? `Abgeglichen um ${uhrzeit(zuletzt)}` : 'Noch nicht abgeglichen';
+  return `<div class="verbinden">
+    <p>Die Bücher liegen in einem privaten GitHub-Repository. Die Mac-App gleicht es ab; diese App braucht dafür einen Schlüssel, der nur auf diesem Gerät bleibt.</p>
+    <div class="gruppe">
+      <div class="zeile"><b>Zustand</b><span>${esc(zustand)}</span></div>
+      ${stand ? `<div class="zeile"><b>Stand vom Mac</b><span>${esc(new Date(stand.erzeugt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))}</span></div>` : ''}
+      ${n ? `<div class="zeile"><b>Noch nicht hochgeladen</b><span>${n} ${n === 1 ? 'Änderung' : 'Änderungen'}</span></div>` : ''}
+    </div>
+    ${demo ? '' : `<form id="schluesselForm"><h3>Schlüssel</h3><input class="eingabe" id="schluessel" type="password" autocomplete="off" placeholder="${token ? 'Gespeichert' : 'github_pat_…'}">
+      <button class="knopf" type="submit">Speichern</button></form>`}
+    ${token ? `<button type="button" class="knopf zweit" id="jetzt">Jetzt abgleichen</button>` : ''}
+    ${token && !demo ? `<button type="button" class="knopf zweit" id="teilen">Gerät verbinden</button>
+      <div class="unterzeile">Schickt einen Link mit dem Schlüssel. Nur an eigene Geräte senden.</div>` : ''}
+    <button type="button" class="knopf zweit" id="neuLaden">App neu laden</button>
+    ${token && !demo ? `<button type="button" class="knopf warn" id="abmelden">Schlüssel entfernen</button>` : ''}
+  </div>`;
+}
+
+function zeichnen() {
+  document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
+  $('#titel').textContent = namen[tab];
+  $('#suche').style.display = tab === 'neu' || tab === 'verbinden' ? 'none' : '';
+  $('#zumVerbinden').style.visibility = tab === 'start' ? '' : 'hidden';
+  document.querySelector('nav').style.display = token ? '' : 'none';
+  const main = $('#inhalt');
+  zustandZeigen();
+  if (tab === 'verbinden') { $('#zahl').textContent = ''; return; }
+  if (tab === 'neu') { $('#zahl').textContent = ''; main.innerHTML = neuSeite(); coverFuellen(main); return; }
+  if (!ansicht) { main.innerHTML = `<div class="status">${laedt ? 'Bücher werden geladen …' : 'Noch keine Bücher geladen.'}</div>`; return; }
+  let html = '';
+  const passend = (l) => sucheIn(l, suche);
+  if (tab === 'start') {
+    $('#zahl').textContent = '';
+    if (suche) {
+      const l = passend(sortiert([...ansicht.gelesen, ...ansicht.leseliste]));
+      html = abschnitt('Treffer', l, false);
+    } else html = startSeite();
+  } else if (tab === 'gelesen') {
+    const l = passend(sortiert(ansicht.gelesen));
+    $('#zahl').textContent = anzahl(ansicht.gelesen.length);
+    // Was ich gerade lese, steht oben und nicht noch einmal im Jahr (außer bei der Suche).
+    const jahrListe = suche ? l : l.filter((b) => !b.liestGerade);
+    if (!suche) html += abschnitt('Lese ich gerade', l.filter((b) => b.liestGerade), false);
+    const jahre = [...new Set(jahrListe.map((b) => b.jahrGelesen ?? 0))];
+    for (const j of jahre) html += abschnitt(j ? String(j) : 'Jahr unbekannt', jahrListe.filter((b) => (b.jahrGelesen ?? 0) === j), true);
+  } else if (tab === 'leseliste') {
+    const l = passend(sortiert(ansicht.leseliste));
+    $('#zahl').textContent = anzahl(ansicht.leseliste.length);
+    html += abschnitt('Als Nächstes', l.filter((b) => !b.nochKaufen), false);
+    html += abschnitt('Noch kaufen', l.filter((b) => b.nochKaufen), false);
+  } else {
+    const n = ansicht.runden.reduce((s, r) => s + r.buecher.length, 0);
+    $('#zahl').textContent = n ? `${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} von Claude` : '';
+    for (const r of ansicht.runden) {
+      const l = passend(r.buecher);
+      if (l.length) html += `<section class="abschnitt"><h2>${esc(r.name)}<small>${l.length} ${l.length === 1 ? 'Vorschlag' : 'Vorschläge'}</small></h2><div class="zeilen">${l.map((b) => vzeile(b, b.grund)).join('')}</div></section>`;
+    }
+    if (!n) html = `<div class="leer">Noch keine Vorschläge</div>`;
+  }
+  if (offen.length && tab !== 'start') html += `<div class="offen-hinweis">${offen.length === 1 ? '1 Änderung wartet' : `${offen.length} Änderungen warten`} aufs Hochladen.</div>`;
+  main.innerHTML = html || `<div class="leer">${suche ? 'Kein Buch passt zur Suche.' : 'Hier ist noch nichts.'}</div>`;
+  coverFuellen(main);
+}
+
+function neuSeite() {
+  let html = `<form class="formular" id="suchform">
+    <input class="eingabe" id="neuTitel" placeholder="Titel" value="${esc(neu.titel)}" autocomplete="off" enterkeyhint="next">
+    <input class="eingabe" id="neuAutor" placeholder="Autor (optional)" value="${esc(neu.autor)}" autocomplete="off" enterkeyhint="search">
+    <button class="knopf" type="submit"${neu.laeuft ? ' disabled' : ''}>${neu.laeuft ? 'Suche im Katalog …' : 'Suchen'}</button></form>`;
+  if (neu.fehler) html += `<div class="status">${esc(neu.fehler)}</div>`;
+  if (neu.liste) {
+    html += neu.liste.length
+      ? `<section class="abschnitt"><h2>Treffer<small>Antippen zum Eintragen</small></h2><div class="zeilen">${neu.liste.map((t, i) =>
+          `<button type="button" class="vzeile" data-treffer="${i}">${huelle({ titel: 'Kein Cover', coverUrl: t.coverUrl })}
+           <div class="text"><div class="t">${esc(t.titel)}</div><div class="a">${esc(t.autor)}</div><div class="klein">${esc([t.untertitel, t.info].filter(Boolean).join(' · '))}</div></div></button>`).join('')}</div></section>`
+      : `<div class="status">Im Katalog nichts gefunden.</div>`;
+    html += `<button type="button" class="ohnesuche" id="ohneSuche">Ohne Suche eintragen</button>`;
+  }
+  return html;
+}
+
+async function suchen() {
+  neu.titel = $('#neuTitel').value.trim();
+  neu.autor = $('#neuAutor').value.trim();
+  if (!neu.titel) { hinweis('Bitte einen Titel eingeben'); return; }
+  document.activeElement?.blur();
+  neu.laeuft = true; neu.fehler = ''; zeichnen();
+  try { neu.liste = await sucheOpenLibrary(neu.titel, neu.autor); } catch (e) { neu.fehler = e.message; neu.liste = null; }
+  neu.laeuft = false; zeichnen();
+}
+
+// Blatt (Detailansicht von unten)
+function oeffnen(neuesBlatt) {
+  blatt = neuesBlatt; gelesenWahl = false;
+  blattZeichnen();
+  $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf');
+  $('#blattInhalt').scrollTop = 0;
+  document.documentElement.style.overflow = 'hidden';
+}
+function schliessen() {
+  const notiz = $('#notiz');
+  if (notiz) notizSichern(notiz);
+  blatt = null;
+  $('#blatt').classList.remove('auf'); $('#schleier').classList.remove('auf');
+  document.documentElement.style.overflow = '';
+}
+
+function jahrOptionen(gewaehlt) {
+  const min = Math.min(2010, ...((ansicht?.gelesen || []).map((b) => b.jahrGelesen).filter(Boolean)));
+  let o = '';
+  for (let j = jetzt; j >= min; j--) o += `<option value="${j}"${gewaehlt === j ? ' selected' : ''}>${j}</option>`;
+  return o + `<option value=""${gewaehlt == null ? ' selected' : ''}>Weiß ich nicht</option>`;
+}
+
+function blattZeichnen() {
+  const ziel = $('#blattInhalt');
+  if (blatt.art === 'neu') { ziel.innerHTML = neuBlatt(); return; }
+  const f = finde(blatt.id);
+  if (!f) { schliessen(); return; }
+  const b = f.b;
+  const fakten = [b.genre, b.seiten, [b.verlag, b.erschienen].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  let html = `<div class="kopfbuch">${huelle(b)}<div><h2 class="titel">${esc(b.titel)}</h2>
+    ${b.untertitel ? `<p class="unter">${esc(b.untertitel)}</p>` : ''}<p class="autor">${esc(b.autor)}</p>
+    ${reihe(b) ? `<p class="reihe">${esc(reihe(b))}</p>` : ''}</div></div>
+    ${fakten ? `<p class="fakten">${esc(fakten)}</p>` : ''}`;
+  if (f.art === 'vorschlag') {
+    if (b.grund) html += `<div class="grund"><b>Warum Claude es vorschlägt</b>${esc(b.grund)}</div>`;
+    html += `<button type="button" class="knopf" data-act="annehmen">Auf die Leseliste</button>`;
+    if (gelesenWahl) {
+      html += `<div class="gruppe"><label class="zeile"><span>Gelesen im Jahr</span><select id="vorschlagJahr">${jahrOptionen(jetzt)}</select></label></div>
+        <button type="button" class="knopf zweit" data-act="annehmenGelesen">Als gelesen eintragen</button>`;
+    } else {
+      html += `<div class="paar"><button type="button" class="knopf zweit" data-act="gelesenWahl">Schon gelesen</button>
+        <button type="button" class="knopf warn" data-act="ablehnen">Kein Interesse</button></div>`;
+    }
+  } else if (b.status === 'gelesen') {
+    if (!b.liestGerade) {
+      html += `<div class="gruppe"><div class="sternwahl">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-stern="${n}" class="${(b.bewertung || 0) >= n ? 'an' : ''}" aria-label="${n} Sterne">★</button>`).join('')}</div>
+        <div class="sternhinweis">${b.bewertung ? '' : 'Noch nicht bewertet'}</div></div>`;
+    }
+    html += `<div class="gruppe"><label class="zeile"><span>Lese ich gerade</span><input type="checkbox" class="schalter" data-act="lesend"${b.liestGerade ? ' checked' : ''}></label>
+      <label class="zeile"><span>Gelesen im Jahr</span><select data-act="jahr">${jahrOptionen(b.jahrGelesen ?? null)}</select></label></div>`;
+    if (b.nr && b.jahrGelesen) html += `<div class="unterzeile">Das ${b.nr}. gelesene Buch im Jahr ${b.jahrGelesen}</div>`;
+    html += `<button type="button" class="knopf zweit" data-act="zurLeseliste">Auf die Leseliste verschieben</button>`;
+  } else {
+    html += `<div class="gruppe"><label class="zeile"><span>Muss ich noch kaufen</span><input type="checkbox" class="schalter" data-act="kaufen"${b.nochKaufen ? ' checked' : ''}></label></div>
+      <button type="button" class="knopf" data-act="gelesen">Als gelesen eintragen (${jetzt})</button>`;
+  }
+  if (f.art === 'buch') html += `<h3>Notiz</h3><textarea id="notiz" placeholder="Eigene Gedanken zum Buch">${esc(b.notiz)}</textarea>`;
+  if (b.inhalt) html += `<h3>Inhalt</h3><p class="inhalt">${esc(b.inhalt)}</p>${b.inhaltQuelle ? `<div class="quelle">Quelle: ${esc(b.inhaltQuelle)}</div>` : ''}`;
+  ziel.innerHTML = html;
+  coverFuellen(ziel);
+}
+
+function neuBlatt() {
+  const t = neu.treffer;
+  const titel = t ? t.titel : neu.titel;
+  const autor = t ? t.autor : (neu.autor || 'Autor unbekannt');
+  const w = neu.wahl;
+  let html = `<div class="kopfbuch">${huelle({ titel, coverUrl: t?.coverUrl })}
+    <div><h2 class="titel">${esc(titel)}</h2><p class="autor">${esc(autor)}</p>${t && t.info ? `<p class="unter">${esc(t.info)}</p>` : ''}
+    </div></div>
+    <div class="segment"><button type="button" data-status="leseliste" class="${w.status === 'leseliste' ? 'an' : ''}">Leseliste</button>
+    <button type="button" data-status="gelesen" class="${w.status === 'gelesen' ? 'an' : ''}">Gelesen</button></div>`;
+  if (w.status === 'gelesen') {
+    html += `<div class="gruppe"><label class="zeile"><span>Gelesen im Jahr</span><select id="neuJahr">${jahrOptionen(w.jahr)}</select></label>
+      <label class="zeile"><span>Lese ich gerade</span><input type="checkbox" class="schalter" id="neuLesend"${w.lesend ? ' checked' : ''}></label></div>`;
+    if (!w.lesend) html += `<div class="gruppe"><div class="sternwahl">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-neustern="${n}" class="${w.sterne >= n ? 'an' : ''}" aria-label="${n} Sterne">★</button>`).join('')}</div>
+      <div class="sternhinweis">${w.sterne ? 'Bewertung' : 'Bewerten (optional)'}</div></div>`;
+  } else {
+    html += `<div class="gruppe"><label class="zeile"><span>Muss ich noch kaufen</span><input type="checkbox" class="schalter" id="neuKaufen"${w.kaufen ? ' checked' : ''}></label></div>`;
+  }
+  html += `<button type="button" class="knopf" data-act="eintragen">Eintragen</button>
+    <div class="unterzeile">Der Mac ergänzt Cover und Angaben beim nächsten Abgleich.</div>`;
+  return html;
+}
+
+function eintragen() {
+  const w = neu.wahl, t = neu.treffer;
+  const titel = t ? t.titel : neu.titel;
+  einreihen({ neu: { buchId: crypto.randomUUID(), titel, autor: t ? t.autor : neu.autor, status: w.status,
+    jahr: w.status === 'gelesen' ? w.jahr : null, kaufen: w.status === 'leseliste' && w.kaufen,
+    lesend: w.status === 'gelesen' && w.lesend, sterne: w.status === 'gelesen' && !w.lesend && w.sterne ? w.sterne : null,
+    isbn: t?.isbn ?? null, coverUrl: t?.coverUrl ?? null } });
+  schliessen();
+  neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
+  wechseln(w.status);
+  hinweis(`„${titel}“ eingetragen`);
+}
+
+function notizSichern(feld) {
+  const f = finde(blatt?.id);
+  if (!f || f.art !== 'buch') return;
+  const text = feld.value.trim();
+  if (text === (f.b.notiz || '').trim()) return;
+  aendern({ id: f.b.id, aktion: 'notiz', text }, 'Notiz gesichert');
+}
+
+function wechseln(ziel) {
+  tab = ziel; if (ziel !== 'verbinden') localStorage.setItem('br-tab', tab);
+  suche = ''; $('#suche').value = '';
+  zeichnen(); window.scrollTo(0, 0);
+}
+
+// Ereignisse
+document.querySelector('nav').addEventListener('click', (e) => {
+  const k = e.target.closest('button[data-tab]');
+  if (!k) return;
+  if (k.dataset.tab === tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  wechseln(k.dataset.tab);
+});
+$('#zumVerbinden').addEventListener('click', () => wechseln('verbinden'));
+$('#suche').addEventListener('input', (e) => { suche = e.target.value; zeichnen(); });
+$('#inhalt').addEventListener('click', (e) => {
+  const fertig = e.target.closest('[data-fertig]');
+  if (fertig) { aendern({ id: fertig.dataset.fertig, aktion: 'lesend', an: false }, 'Fertig gelesen'); return; }
+  const z = e.target.closest('[data-ziel]');
+  if (z) { wechseln(z.dataset.ziel); return; }
+  const k = e.target.closest('[data-id]');
+  if (k) { oeffnen({ art: 'buch', id: k.dataset.id }); return; }
+  const t = e.target.closest('[data-treffer]');
+  if (t) { neu.treffer = neu.liste[+t.dataset.treffer]; neu.wahl = { status: 'leseliste', jahr: jetzt, lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' }); return; }
+  if (e.target.closest('#ohneSuche')) {
+    neu.titel = $('#neuTitel').value.trim(); neu.autor = $('#neuAutor').value.trim();
+    if (!neu.titel) { hinweis('Bitte einen Titel eingeben'); return; }
+    neu.treffer = null; neu.wahl = { status: 'leseliste', jahr: jetzt, lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' });
+    return;
+  }
+  if (e.target.closest('#jetzt')) { laden().then(() => hinweis(fehler && fehler.kind !== 'leer' ? fehler.text : 'Abgeglichen')); zustandZeigen(); return; }
+  if (e.target.closest('#neuLaden')) { location.reload(); return; }
+  if (e.target.closest('#abmelden') && confirm('Schlüssel von diesem Gerät entfernen?')) {
+    localStorage.removeItem('br-token'); token = null; fehler = null; wechseln('verbinden'); return;
+  }
+  if (e.target.closest('#teilen')) {
+    const url = `${location.origin}${location.pathname}#sync=${token}`;
+    if (navigator.share) navigator.share({ title: 'Bücherregal verbinden', url }).catch(() => {});
+    else navigator.clipboard?.writeText(url).then(() => hinweis('Link kopiert'));
+  }
+});
+$('#inhalt').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.id === 'suchform') { suchen(); return; }
+  if (e.target.id === 'schluesselForm') {
+    const t = $('#schluessel').value.trim();
+    if (!/^[A-Za-z0-9_]+$/.test(t)) { hinweis('Das sieht nicht nach einem Schlüssel aus'); return; }
+    localStorage.setItem('br-token', t); token = t; fehler = null;
+    hinweis('Schlüssel gespeichert');
+    wechseln('start'); laden();
+  }
+});
+$('#inhalt').addEventListener('input', (e) => { if (e.target.id === 'neuTitel') neu.titel = e.target.value; if (e.target.id === 'neuAutor') neu.autor = e.target.value; });
+$('#zu').addEventListener('click', schliessen);
+$('#schleier').addEventListener('click', schliessen);
+$('#nochmal').addEventListener('click', () => (fehler?.kind === 'auth' ? wechseln('verbinden') : laden()));
+
+$('#blattInhalt').addEventListener('click', (e) => {
+  if (blatt?.art === 'neu') {
+    const s = e.target.closest('[data-status]');
+    if (s) { neu.wahl.status = s.dataset.status; blattZeichnen(); return; }
+    const st = e.target.closest('[data-neustern]');
+    if (st) { const n = +st.dataset.neustern; neu.wahl.sterne = neu.wahl.sterne === n ? 0 : n; blattZeichnen(); return; }
+    if (e.target.closest('[data-act="eintragen"]')) eintragen();
+    return;
+  }
+  const id = blatt?.id;
+  if (!id) return;
+  const st = e.target.closest('[data-stern]');
+  if (st) {
+    const f = finde(id), n = +st.dataset.stern;
+    aendern({ id, aktion: 'bewerten', zahl: f && f.b.bewertung === n ? 0 : n });
+    return;
+  }
+  const k = e.target.closest('button[data-act]');
+  if (!k) return;
+  switch (k.dataset.act) {
+    case 'annehmen': aendern({ id, aktion: 'annehmen', text: 'leseliste' }, 'Auf die Leseliste gelegt'); break;
+    case 'gelesenWahl': gelesenWahl = true; blattZeichnen(); break;
+    case 'annehmenGelesen': {
+      const v = $('#vorschlagJahr').value;
+      aendern({ id, aktion: 'annehmen', text: 'gelesen', jahr: v ? +v : null }, 'Als gelesen eingetragen');
+      break;
+    }
+    case 'ablehnen': if (confirm('Diesen Vorschlag ausblenden? Er kommt nicht wieder.')) { schliessen(); aendern({ id, aktion: 'ablehnen' }, 'Vorschlag ausgeblendet'); } break;
+    case 'zurLeseliste': aendern({ id, aktion: 'status', text: 'leseliste' }, 'Auf die Leseliste verschoben'); break;
+    case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt }, 'Als gelesen eingetragen'); break;
+  }
+});
+$('#blattInhalt').addEventListener('change', (e) => {
+  const t = e.target;
+  if (blatt?.art === 'neu') {
+    if (t.id === 'neuJahr') neu.wahl.jahr = t.value ? +t.value : null;
+    if (t.id === 'neuLesend') { neu.wahl.lesend = t.checked; blattZeichnen(); }
+    if (t.id === 'neuKaufen') neu.wahl.kaufen = t.checked;
+    return;
+  }
+  const id = blatt?.id;
+  if (!id) return;
+  if (t.id === 'notiz') { notizSichern(t); return; }
+  if (t.dataset.act === 'lesend') aendern({ id, aktion: 'lesend', an: t.checked });
+  if (t.dataset.act === 'kaufen') aendern({ id, aktion: 'kaufen', an: t.checked });
+  if (t.dataset.act === 'jahr') aendern({ id, aktion: 'jahr', jahr: t.value ? +t.value : null });
+});
+
+window.addEventListener('scroll', () => $('#kopf').classList.toggle('gescrollt', window.scrollY > 4), { passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { const n = $('#notiz'); if (n) notizSichern(n); } // beim Wechseln in eine andere App sichern
+  else if (!beschaeftigt) laden();
+});
+setInterval(() => { if (!document.hidden) laden(); }, 60000);
+if ('serviceWorker' in navigator && !demo && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+zeichnen();
+laden();
