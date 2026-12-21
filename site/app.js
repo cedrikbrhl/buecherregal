@@ -1,6 +1,6 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
-import { anwenden, lesejahr, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
 import { createSync, encodeContent, readLinkToken, SyncError } from './sync.js';
 import { sucheOpenLibrary } from './suche.js';
 
@@ -230,15 +230,34 @@ function lesejahrSeite() {
     html += `<section class="lj-block"><h3>Bücher pro Jahr</h3><div class="balken">${l.jahre.map((j) => `<button type="button" class="balken-j${j.jahr === l.fokus ? ' an' : ''}"${j.buecher ? ` data-lj="${j.jahr}"` : ' disabled'} aria-label="${j.jahr}: ${anzahl(j.buecher)}">
       <span class="bz">${j.buecher || ''}</span><span class="bs" style="height:${Math.round((j.buecher / max) * 100)}%"></span><span class="bj">’${String(j.jahr).slice(2)}</span></button>`).join('')}</div></section>`;
   }
-  const neueste = [...l.imJahr].reverse();
   html += `<section class="lj-block"><div class="reihe-kopf"><h3>Gelesen ${l.fokus}</h3><button type="button" data-ziel="gelesen">Alle</button></div>
-    <div class="band">${neueste.map((b) => karte(b, true)).join('')}</div></section>`;
+    ${stapelBild(l)}</section>`;
   if (l.mehrfach.length) {
     html += `<section class="lj-block"><h3>Autor:innen mit mehreren Büchern</h3><div class="zeilen">${l.mehrfach.map((a) => `<button type="button" class="vzeile autorzeile" data-autor="${esc(a.name)}">
       <div class="stapel">${a.buecher.slice(0, 4).map((b) => huelle(b)).join('')}</div><div class="text"><div class="t">${esc(a.name)}</div><div class="a">${a.anzahl} Bücher</div></div></button>`).join('')}</div></section>`;
   }
   if (l.ohne) html += `<div class="lj-ohne">${anzahl(l.ohne)} ohne Lesejahr ${l.ohne === 1 ? 'ist' : 'sind'} hier nicht mitgezählt.</div>`;
   return html + '</div>';
+}
+
+// Bücherstapel wie in der Mac-App (21.12.2026, Cedrik: „Bekommen wir den Bücherstapel sauber in die mobile
+// Version?“): je Stapel bis 200 Punkte hoch, das zuerst gelesene Buch unten, die Dicke nach Seiten, die Farbe
+// nach Genre. Antippen öffnet das Buch.
+const fest = (t) => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) & 0xffff, 7);
+function stapelBild(l) {
+  const klasse = (g) => (g == null ? 'g-ohne' : g === '' ? 'g-weitere' : `g${l.farbGenres.indexOf(g)}`);
+  const name = (g) => (g == null ? 'Ohne Genre' : g === '' ? 'Weitere' : g);
+  const legende = `<div class="legende">${l.legende.map((e) => `<span><i class="${klasse(e.gruppe)}"></i>${esc(name(e.gruppe))} <b>${e.anzahl}</b></span>`).join('')}</div>`;
+  const lage = (b, i) => {
+    const h = fest(b.id);
+    const breite = 90 + (h % 9);                              // 90–98 %: nicht alle Bücher gleich lang
+    const versatz = ((h >> 4) % 7) - 3;                       // leicht verschoben wie bei einem echten Stapel
+    const art = (h >> 8) % 3;
+    const ohne = seitenZahl(b.seiten) == null;
+    return `<button type="button" class="lage ${klasse(farbGruppe(b, l.farbGenres))} art${art}${ohne ? ' ohne-s' : ''}" data-id="${esc(b.id)}"
+      style="height:${buchDicke(b).toFixed(1)}px;width:${breite}%;transform:translateX(${versatz * 1.2}px)" aria-label="${esc(b.titel)}"></button>`;
+  };
+  return `${legende}<div class="stapelreihe">${l.stapel.map((st) => `<div class="stapel-s">${st.map(lage).join('')}</div>`).join('')}</div>`;
 }
 
 function verbindenSeite() {

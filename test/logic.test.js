@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anwenden, lesejahr, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
+import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
 
 let n = 0;
 const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
@@ -148,4 +148,22 @@ test('Lesejahr wie LesejahrInhalt der Mac-App', () => {
   assert.equal(alt.seitenProTag, 1);                // 200 Seiten über 366 Tage
   assert.equal(alt.vergleich, null);
   assert.equal(lesejahr([], 2026), null);
+});
+
+test('Stapel wie Logik.hoehenStapel und Farben wie Logik.regalGenres/farbLegende', () => {
+  assert.equal(buchDicke({ seiten: '280' }), 10);
+  assert.equal(buchDicke({ seiten: '100' }), 8);           // mindestens 8
+  assert.equal(buchDicke({}), 12.5);                       // ohne Seiten wie 350
+  const b = [1, 2, 3, 4].map((nr) => buch(`S${nr}`, { nr, mehr: { seiten: '560' } }));   // je 20 dick
+  assert.deepEqual(hoehenStapel(b, 45, 2).map((s) => s.map((x) => x.titel)), [['S1', 'S2'], ['S3', 'S4']]);
+  assert.deepEqual(hoehenStapel([buch('Dick', { mehr: { seiten: '5000' } })], 45).length, 1);
+  const g = [buch('K1', { mehr: { genre: 'Krimi' } }), buch('K2', { mehr: { genre: 'Krimi · Humor' } }),
+    buch('R', { mehr: { genre: 'Roman' } }), buch('F', { mehr: { genre: 'Fantasy' } }), buch('O'),
+    buch('L', { status: 'leseliste', jahr: null, mehr: { genre: 'Lyrik' } })];
+  assert.deepEqual(regalGenres(g, 2), ['Krimi', 'Fantasy']);
+  assert.deepEqual(farbLegende(g.slice(0, 5), ['Krimi', 'Fantasy']), [
+    { gruppe: 'Krimi', anzahl: 2 }, { gruppe: 'Fantasy', anzahl: 1 }, { gruppe: '', anzahl: 1 }, { gruppe: null, anzahl: 1 }]);
+  const l = lesejahr(g, 2026);
+  assert.equal(l.stapel.flat().length, 5);
+  assert.deepEqual(l.farbGenres.slice(0, 2), ['Krimi', 'Fantasy']);
 });

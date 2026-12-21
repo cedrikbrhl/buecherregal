@@ -48,6 +48,50 @@ function autoren(a) {
 
 const fertigGelesen = (b) => b.status === 'gelesen' && b.liestGerade !== true;
 
+/** Genres eines Buchs: „Krimi · Humor“ → ["Krimi", "Humor"] (wie Logik.genres). */
+const genresVon = (g) => String(g ?? '').split('·').map((x) => x.trim()).filter(Boolean);
+
+/** Dicke eines liegenden Buchs im Stapel (wie Logik.buchDicke): 1/28 Punkt je Seite, mindestens 8, ohne Angabe wie 350. */
+export const buchDicke = (b) => Math.max(8, (seitenZahl(b.seiten) ?? 350) / 28);
+
+/** Bücher in Lesereihenfolge auf Stapel bis zur Höhe `hoehe`; dann beginnt rechts ein neuer (wie Logik.hoehenStapel). */
+export function hoehenStapel(imJahr, hoehe, luecke = 2) {
+  const stapel = [];
+  let aktuell = [], h = 0;
+  for (const x of [...imJahr].sort((a, b) => (a.nr ?? 0) - (b.nr ?? 0))) {
+    const d = buchDicke(x) + luecke;
+    if (aktuell.length && h + d > hoehe) { stapel.push(aktuell); aktuell = []; h = 0; }
+    aktuell.push(x); h += d;
+  }
+  if (aktuell.length) stapel.push(aktuell);
+  return stapel;
+}
+
+/** Die `n` häufigsten ersten Genres aller gelesenen Bücher bekommen eine eigene Farbe (wie Logik.regalGenres). */
+export function regalGenres(buecher, n = 6) {
+  const z = new Map();
+  for (const b of buecher) {
+    const g = b.status === 'gelesen' ? genresVon(b.genre)[0] : null;
+    if (g) z.set(g, (z.get(g) ?? 0) + 1);
+  }
+  return [...z].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).slice(0, n).map(([g]) => g);
+}
+
+/** Farbgruppe: erstes Genre mit eigener Farbe, "" für andere Genres, null ohne Genre (wie Logik.farbGruppe). */
+export function farbGruppe(b, farbGenres) {
+  const g = genresVon(b.genre)[0];
+  if (!g) return null;
+  return farbGenres.includes(g) ? g : '';
+}
+
+/** Legende: Bücher je Farbgruppe, die meisten zuerst; „Weitere“ und „ohne Genre“ am Ende (wie Logik.farbLegende). */
+export function farbLegende(imJahr, farbGenres) {
+  const gruppen = imJahr.map((b) => farbGruppe(b, farbGenres));
+  const zaehle = (g) => { const n = gruppen.filter((x) => x === g).length; return n ? { gruppe: g, anzahl: n } : null; };
+  const farbig = farbGenres.map((g, i) => [zaehle(g), i]).filter(([e]) => e).sort((a, b) => b[0].anzahl - a[0].anzahl || a[1] - b[1]).map(([e]) => e);
+  return [...farbig, zaehle(''), zaehle(null)].filter(Boolean);
+}
+
 /**
  * Lesejahr wie LesejahrInhalt der Mac-App (21.12.2026): Zahlen des gewählten Jahres, alle Jahre lückenlos
  * für das Balkendiagramm, Kennzahlen und Autor:innen mit mehreren Büchern. Ohne Lesejahr: null.
@@ -90,6 +134,8 @@ export function lesejahr(buecher, wunsch, heute = new Date()) {
     seitenProTag, laengstes, erstes: jahre[0].jahr === fokus,
     neu: imJahrAutoren.filter((a) => erstesJahr.get(a) === fokus).length, alle: imJahrAutoren.length,
     mehrfach, laufend: fokus === jetzt,
+    farbGenres: regalGenres(buecher), stapel: hoehenStapel(imJahr, 200),
+    legende: farbLegende(imJahr, regalGenres(buecher)),
     ohne: buecher.filter((b) => fertigGelesen(b) && b.jahrGelesen == null).length,
   };
 }

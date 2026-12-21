@@ -187,3 +187,36 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .autorzeile .stapel .huelle:last-child { margin-right: 0; }
 .autorzeile .text { margin-left: 6px; }
 .lj-ohne { font-size: 12.5px; color: var(--leise); padding: 0 16px; }
+
+/* Bücherstapel im Lesejahr (21.12.2026). Ruhiger als die erste Fassung am Mac: keine Umrisse und keine
+   angedeutete Schrift, dafür ein runder Rücken mit Licht oben, feines Leinen, dünne Goldprägung und ein
+   weicher Schatten unter jedem Buch. */
+:root { --g0: #364886; --g1: #752f16; --g2: #00714d; --g3: #a27a2d; --g4: #97619a; --g5: #79be87; --g-weitere: #e3dccd; --g-ohne: #77736b; --praegung: rgba(236, 205, 140, .75); }
+@media (prefers-color-scheme: dark) { :root { --g0: #375692; --g1: #88432a; --g2: #1a7e62; --g3: #bb8345; --g4: #9a649c; --g5: #79be87; --g-weitere: #d6cdb9; --g-ohne: #3f3d3a; } }
+.g0 { --f: var(--g0); } .g1 { --f: var(--g1); } .g2 { --f: var(--g2); } .g3 { --f: var(--g3); } .g4 { --f: var(--g4); } .g5 { --f: var(--g5); }
+.g-weitere { --f: var(--g-weitere); --praegung: rgba(90, 70, 40, .45); } .g-ohne { --f: var(--g-ohne); }
+.legende { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 16px 14px; font-size: 12.5px; color: var(--leise); }
+.legende span { display: inline-flex; align-items: center; gap: 6px; }
+.legende b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.legende i { width: 10px; height: 10px; border-radius: 3px; background: var(--f); }
+.stapelreihe { display: flex; justify-content: center; align-items: flex-end; gap: 10px; margin: 0 16px; padding: 0 8px; min-height: 200px;
+  border-bottom: 4px solid color-mix(in srgb, var(--leise) 30%, transparent); border-radius: 0 0 2px 2px; }
+.stapel-s { flex: 1 1 0; max-width: 112px; display: flex; flex-direction: column-reverse; align-items: center; gap: 1.5px; padding-bottom: 1px; }
+.lage { all: unset; box-sizing: border-box; display: block; cursor: pointer; position: relative; border-radius: 2px;
+  background-color: var(--f);
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.08) 28%, rgba(255,255,255,0) 50%, rgba(0,0,0,.12) 78%, rgba(0,0,0,.28) 100%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, rgba(0,0,0,.03) 1px 2px, transparent 2px 4px);
+  box-shadow: 0 1px 1.5px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.08); }
+/* Goldprägung: je Buch eine von drei ruhigen Arten, fest über die ID */
+.lage::before, .lage::after { content: ""; position: absolute; top: 18%; bottom: 18%; pointer-events: none; }
+.art0::before { left: 6%; width: 3px; border-left: 1px solid var(--praegung); border-right: 1px solid var(--praegung); }
+.art0::after { right: 6%; width: 3px; border-left: 1px solid var(--praegung); border-right: 1px solid var(--praegung); }
+.art1::before { left: 0; width: 13%; top: 0; bottom: 0; background: rgba(0,0,0,.2); border-right: 1px solid var(--praegung); border-radius: 2px 0 0 2px; }
+.art1::after { right: 0; width: 13%; top: 0; bottom: 0; background: rgba(0,0,0,.2); border-left: 1px solid var(--praegung); border-radius: 0 2px 2px 0; }
+.art2::before { left: 34%; right: 34%; top: calc(50% - .75px); bottom: auto; height: 1.5px; border-radius: 1px; background: var(--praegung); }
+.art2::after { right: 7%; width: 1px; background: var(--praegung); }
+.g-weitere.art1::before, .g-weitere.art1::after { background: rgba(120, 95, 60, .12); }
+.lage.ohne-s { background: none; box-shadow: none; border: 1.2px dashed var(--f); }
+.lage.ohne-s::before, .lage.ohne-s::after { display: none; }
+.lage:active { filter: brightness(1.12); }
