@@ -35,7 +35,8 @@ nav button { flex: 1; background: none; border-radius: 24px; border: 0; color: v
 nav svg { width: 26px; height: 26px; }
 nav button[aria-current="page"] { color: var(--akzent); background: var(--aus); }
 
-.abschnitt h2 { font: 600 20px/1.25 var(--serif); margin: 22px 16px 12px; }
+.abschnitt h2 { font: 600 20px/1.25 var(--serif); margin: 10px 0 4px; padding: 10px 16px 8px;
+  position: sticky; top: var(--kopf, 0px); z-index: 4; background: color-mix(in srgb, var(--papier) 90%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .abschnitt h2 small { font: 400 13px -apple-system, system-ui, sans-serif; color: var(--leise); margin-left: 8px; white-space: nowrap; }
 .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 20px 12px; padding: 0 16px; align-items: start; }
 .karte { all: unset; display: block; min-width: 0; cursor: pointer; text-align: left; }
@@ -147,7 +148,7 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .reihe-kopf { display: flex; justify-content: space-between; align-items: baseline; padding: 0 16px; }
 .reihe-kopf button { all: unset; color: var(--akzent); font-size: 16px; cursor: pointer; }
 .reihe-unter { color: var(--leise); font-size: 15px; padding: 0 16px; margin-top: 4px; }
-.band { display: flex; gap: 14px; overflow-x: auto; padding: 10px 16px 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.band { display: flex; gap: 14px; overflow-x: auto; padding: 10px 16px 6px; scroll-padding-inline: 16px; scroll-snap-type: x proximity; scrollbar-width: none; }
 .band::-webkit-scrollbar { display: none; }
 .band .karte { width: 104px; flex: none; scroll-snap-align: start; }
 .offen-hinweis { margin: 10px 16px 0; font-size: 13px; color: var(--leise); text-align: center; }
@@ -156,3 +157,33 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .verbinden .gruppe { padding: 4px 0; }
 .verbinden .zeile b { font-weight: 500; }
 .verbinden .zeile span:last-child { color: var(--leise); text-align: right; }
+
+/* Lesejahr (21.12.2026) */
+.jahrkasten[data-ziel] { cursor: pointer; }
+.jahrkasten .mehr { float: right; font: 500 14px -apple-system, system-ui, sans-serif; color: var(--akzent); }
+.lj { display: flex; flex-direction: column; gap: 26px; padding-top: 4px; }
+.lj-wahl { display: flex; align-items: center; justify-content: center; gap: 14px; font: 600 22px var(--serif); font-variant-numeric: tabular-nums; }
+.pfeil { all: unset; width: 36px; height: 36px; border-radius: 18px; text-align: center; line-height: 34px; font-size: 26px; color: var(--akzent); background: var(--aus); cursor: pointer; }
+.pfeil:disabled { opacity: .3; cursor: default; }
+.lj .jahrkasten .zahlen b { font-size: 38px; }
+.fakten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 18px; margin-top: 18px; }
+.fakt .ft { font-size: 12px; font-weight: 500; color: var(--leise); }
+.fakt .fw { font: 600 19px var(--serif); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.fakt { min-width: 0; }
+.fakt .fu { font-size: 12px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lj-block h3 { font: 600 18px/1.25 var(--serif); margin: 0 0 10px; padding: 0 16px; }
+.lj-block .reihe-kopf h3 { padding: 0; margin: 0; }
+.balken { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding: 0 16px; }
+.balken-j { all: unset; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; cursor: pointer; }
+.balken-j:disabled { cursor: default; }
+.balken-j .bs { width: 72%; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--akzent); opacity: .35; }
+.balken-j.an .bs { opacity: 1; }
+.balken-j .bz { font-size: 11px; font-weight: 600; color: var(--leise); font-variant-numeric: tabular-nums; }
+.balken-j.an .bz { color: var(--text); }
+.balken-j .bj { font-size: 11px; color: var(--leise); }
+.autorzeile { align-items: center; }
+.autorzeile .stapel { display: flex; flex: none; width: 73px; }
+.autorzeile .stapel .huelle { width: 34px; flex: none; margin-right: -21px; box-shadow: 0 0 0 1.5px var(--karte); }
+.autorzeile .stapel .huelle:last-child { margin-right: 0; }
+.autorzeile .text { margin-left: 6px; }
+.lj-ohne { font-size: 12.5px; color: var(--leise); padding: 0 16px; }

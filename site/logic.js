@@ -41,6 +41,59 @@ function lesejahre(buecher) {
   });
 }
 
+/** Autorinnen und Autoren aus „A, B & C und D“ (wie Logik.autoren). */
+function autoren(a) {
+  return String(a ?? '').split(/,|&| und /).map((x) => x.trim()).filter(Boolean);
+}
+
+const fertigGelesen = (b) => b.status === 'gelesen' && b.liestGerade !== true;
+
+/**
+ * Lesejahr wie LesejahrInhalt der Mac-App (21.12.2026): Zahlen des gewählten Jahres, alle Jahre lückenlos
+ * für das Balkendiagramm, Kennzahlen und Autor:innen mit mehreren Büchern. Ohne Lesejahr: null.
+ */
+export function lesejahr(buecher, wunsch, heute = new Date()) {
+  const jahre = lesejahre(buecher);
+  if (!jahre.length) return null;
+  const fokus = jahre.some((w) => w.jahr === wunsch) ? wunsch : jahre[jahre.length - 1].jahr;
+  const werte = jahre.find((w) => w.jahr === fokus);
+  const vorher = [...jahre].reverse().find((w) => w.jahr < fokus) ?? null;
+  const imJahr = buecher.filter((b) => fertigGelesen(b) && b.jahrGelesen === fokus).sort((a, b) => (a.nr ?? 0) - (b.nr ?? 0));
+  const voll = [];
+  for (let y = jahre[0].jahr; y <= jahre[jahre.length - 1].jahr; y++) voll.push(jahre.find((w) => w.jahr === y) ?? { jahr: y, buecher: 0, seiten: 0 });
+  const mitSeiten = imJahr.map((b) => ({ buch: b, seiten: seitenZahl(b.seiten) })).filter((x) => x.seiten);
+  const laengstes = mitSeiten.reduce((m, x) => (!m || x.seiten > m.seiten ? x : m), null);
+  // Seiten am Tag: im laufenden Jahr bis heute, sonst über das ganze Jahr.
+  let seitenProTag = null;
+  const jetzt = heute.getFullYear();
+  if (werte.seiten > 0 && fokus <= jetzt) {
+    const tage = fokus === jetzt
+      ? Math.floor((Date.UTC(jetzt, heute.getMonth(), heute.getDate()) - Date.UTC(jetzt, 0, 1)) / 864e5) + 1
+      : ((fokus % 4 === 0 && fokus % 100 !== 0) || fokus % 400 === 0 ? 366 : 365);
+    seitenProTag = Math.round(werte.seiten / tage);
+  }
+  const erstesJahr = new Map();
+  for (const b of buecher) {
+    if (!fertigGelesen(b) || b.jahrGelesen == null) continue;
+    for (const a of autoren(b.autor)) erstesJahr.set(a, Math.min(erstesJahr.get(a) ?? b.jahrGelesen, b.jahrGelesen));
+  }
+  const zaehler = new Map();
+  for (const b of imJahr) for (const a of autoren(b.autor)) zaehler.set(a, (zaehler.get(a) ?? 0) + 1);
+  const imJahrAutoren = [...zaehler.keys()];
+  const mehrfach = [...zaehler].filter(([, n]) => n > 1)
+    .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'de'))
+    .slice(0, 8)
+    .map(([name, anzahl]) => ({ name, anzahl, buecher: imJahr.filter((b) => autoren(b.autor).includes(name)) }));
+  return {
+    fokus, jahre: voll, werte, vergleich: vergleichText(werte, vorher), imJahr,
+    seitenProBuch: mitSeiten.length ? Math.round(mitSeiten.reduce((s, x) => s + x.seiten, 0) / mitSeiten.length) : null,
+    seitenProTag, laengstes, erstes: jahre[0].jahr === fokus,
+    neu: imJahrAutoren.filter((a) => erstesJahr.get(a) === fokus).length, alle: imJahrAutoren.length,
+    mehrfach, laufend: fokus === jetzt,
+    ohne: buecher.filter((b) => fertigGelesen(b) && b.jahrGelesen == null).length,
+  };
+}
+
 /** Startseite wie Logik.start. */
 export function startUeberblick(stand, anzahl = 6) {
   const buecher = [...stand.gelesen, ...stand.leseliste];

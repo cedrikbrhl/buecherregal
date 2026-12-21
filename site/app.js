@@ -1,12 +1,12 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
-import { anwenden, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
+import { anwenden, lesejahr, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
 import { createSync, encodeContent, readLinkToken, SyncError } from './sync.js';
 import { sucheOpenLibrary } from './suche.js';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = new Date().getFullYear();
-const namen = { start: 'Start', gelesen: 'Gelesen', leseliste: 'Leseliste', vorschlaege: 'Vorschläge', neu: 'Hinzufügen', verbinden: 'Verbindung' };
+const namen = { start: 'Start', gelesen: 'Gelesen', leseliste: 'Leseliste', vorschlaege: 'Vorschläge', neu: 'Hinzufügen', verbinden: 'Verbindung', lesejahr: 'Lesejahr' };
 const demo = new URLSearchParams(location.search).has('demo');
 const speicher = demo ? sessionStorage : localStorage;
 // Alle Schlüssel mit „br-“: Die Trainings-App teilt sich die Adresse und damit den Speicher.
@@ -28,6 +28,7 @@ if (!token) tab = 'verbinden';
 let suche = '';
 let blatt = null;
 let gelesenWahl = false;
+let lesejahrWahl = null;                   // im Lesejahr gewähltes Jahr; null = das neueste
 let neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
 let beschaeftigt = false;
 let laedt = false;
@@ -196,12 +197,47 @@ function startSeite() {
       <button type="button" class="klein-knopf" data-fertig="${esc(b.id)}">Fertig gelesen</button></div></div></section>`;
   }
   const v = vergleichText(s.diesesJahr, s.vorjahr);
-  html += `<section class="jahrkasten"><div class="j">${s.jahr}</div><div class="zahlen"><div><b>${s.diesesJahr.buecher}</b><span>${s.diesesJahr.buecher === 1 ? 'Buch' : 'Bücher'}</span></div>
+  html += `<section class="jahrkasten" data-ziel="lesejahr" role="button" tabindex="0"><div class="j">${s.jahr}<span class="mehr">Lesejahr ›</span></div><div class="zahlen"><div><b>${s.diesesJahr.buecher}</b><span>${s.diesesJahr.buecher === 1 ? 'Buch' : 'Bücher'}</span></div>
     <div><b>${zahlText(s.diesesJahr.seiten)}</b><span>Seiten</span></div></div>${v ? `<div class="v">${esc(v)}</div>` : ''}</section>`;
   const band = (titel, unter, liste, ziel) => (liste.length ? `<section><div class="reihe-kopf"><h2>${esc(titel)}</h2><button type="button" data-ziel="${ziel}">Alle</button></div>
     ${unter ? `<div class="reihe-unter">${esc(unter)}</div>` : ''}<div class="band">${liste.map((b) => karte(b, false)).join('')}</div></section>` : '');
   html += band('Als Nächstes', null, s.naechste, 'leseliste');
   html += band('Neue Vorschläge', s.rundeName === 'Frühere Vorschläge' ? null : s.rundeName, s.rundeBuecher, 'vorschlaege');
+  return html + '</div>';
+}
+
+// Lesejahr wie in der Mac-App, für schmale Bildschirme untereinander (21.12.2026, Cedrik:
+// „Bekommen wir das Lesejahr in die mobile Version?“). Die Bücherstapel der Mac-App fehlen hier.
+function lesejahrSeite() {
+  const l = lesejahr([...ansicht.gelesen, ...ansicht.leseliste], lesejahrWahl ?? ansicht.jahr ?? jetzt);
+  if (!l) return '<div class="leer">Noch keine Zahlen</div>';
+  const mitBuechern = l.jahre.filter((j) => j.buecher > 0).map((j) => j.jahr);
+  const i = mitBuechern.indexOf(l.fokus);
+  const pfeil = (j, z, name) => `<button type="button" class="pfeil"${j == null ? ' disabled' : ` data-lj="${j}"`} aria-label="${name}">${z}</button>`;
+  const fakt = (titel, wert, unten) => `<div class="fakt"><div class="ft">${esc(titel)}</div><div class="fw">${esc(wert)}</div><div class="fu">${esc(unten ?? '')}</div></div>`;
+  const w = l.werte;
+  let html = `<div class="lj"><div class="lj-wahl">${pfeil(mitBuechern[i - 1], '‹', 'Jahr davor')}<b>${l.fokus}</b>${pfeil(mitBuechern[i + 1], '›', 'Jahr danach')}</div>
+    <section class="jahrkasten"><div class="zahlen"><div><b>${w.buecher}</b><span>${w.buecher === 1 ? 'Buch' : 'Bücher'}</span></div>
+    <div><b>${zahlText(w.seiten)}</b><span>Seiten</span></div></div>${l.vergleich ? `<div class="v">${esc(l.vergleich)}</div>` : ''}
+    <div class="fakten">
+      ${fakt('Seiten pro Buch', l.seitenProBuch == null ? '–' : zahlText(l.seitenProBuch), 'im Schnitt')}
+      ${fakt('Seiten am Tag', l.seitenProTag == null ? '–' : zahlText(l.seitenProTag), l.laufend ? 'bisher in diesem Jahr' : 'übers Jahr gerechnet')}
+      ${fakt('Längstes Buch', l.laengstes ? `${zahlText(l.laengstes.seiten)} Seiten` : '–', l.laengstes?.buch.titel)}
+      ${l.erstes ? fakt('Autor:innen', String(l.alle), 'verschiedene') : fakt('Neu entdeckt', `${l.neu} von ${l.alle}`, 'zum ersten Mal gelesen')}
+    </div></section>`;
+  if (l.jahre.length > 1) {
+    const max = Math.max(...l.jahre.map((j) => j.buecher), 1);
+    html += `<section class="lj-block"><h3>Bücher pro Jahr</h3><div class="balken">${l.jahre.map((j) => `<button type="button" class="balken-j${j.jahr === l.fokus ? ' an' : ''}"${j.buecher ? ` data-lj="${j.jahr}"` : ' disabled'} aria-label="${j.jahr}: ${anzahl(j.buecher)}">
+      <span class="bz">${j.buecher || ''}</span><span class="bs" style="height:${Math.round((j.buecher / max) * 100)}%"></span><span class="bj">’${String(j.jahr).slice(2)}</span></button>`).join('')}</div></section>`;
+  }
+  const neueste = [...l.imJahr].reverse();
+  html += `<section class="lj-block"><div class="reihe-kopf"><h3>Gelesen ${l.fokus}</h3><button type="button" data-ziel="gelesen">Alle</button></div>
+    <div class="band">${neueste.map((b) => karte(b, true)).join('')}</div></section>`;
+  if (l.mehrfach.length) {
+    html += `<section class="lj-block"><h3>Autor:innen mit mehreren Büchern</h3><div class="zeilen">${l.mehrfach.map((a) => `<button type="button" class="vzeile autorzeile" data-autor="${esc(a.name)}">
+      <div class="stapel">${a.buecher.slice(0, 4).map((b) => huelle(b)).join('')}</div><div class="text"><div class="t">${esc(a.name)}</div><div class="a">${a.anzahl} Bücher</div></div></button>`).join('')}</div></section>`;
+  }
+  if (l.ohne) html += `<div class="lj-ohne">${anzahl(l.ohne)} ohne Lesejahr ${l.ohne === 1 ? 'ist' : 'sind'} hier nicht mitgezählt.</div>`;
   return html + '</div>';
 }
 
@@ -228,7 +264,7 @@ function verbindenSeite() {
 function zeichnen() {
   document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
   $('#titel').textContent = namen[tab];
-  $('#suche').style.display = tab === 'neu' || tab === 'verbinden' ? 'none' : '';
+  $('#suche').style.display = tab === 'neu' || tab === 'verbinden' || tab === 'lesejahr' ? 'none' : '';
   $('#zumVerbinden').style.visibility = tab === 'start' ? '' : 'hidden';
   document.querySelector('nav').style.display = token ? '' : 'none';
   const main = $('#inhalt');
@@ -238,7 +274,10 @@ function zeichnen() {
   if (!ansicht) { main.innerHTML = `<div class="status">${laedt ? 'Bücher werden geladen …' : 'Noch keine Bücher geladen.'}</div>`; return; }
   let html = '';
   const passend = (l) => sucheIn(l, suche);
-  if (tab === 'start') {
+  if (tab === 'lesejahr') {
+    $('#zahl').textContent = '';
+    html = lesejahrSeite();
+  } else if (tab === 'start') {
     $('#zahl').textContent = '';
     if (suche) {
       const l = passend(sortiert([...ansicht.gelesen, ...ansicht.leseliste]));
@@ -411,6 +450,11 @@ function wechseln(ziel) {
   zeichnen(); window.scrollTo(0, 0);
 }
 
+// Höhe der Kopfzeile für die haftenden Abschnitts-Überschriften (Jahre unter „Gelesen“).
+if ('ResizeObserver' in globalThis) {
+  new ResizeObserver(() => document.documentElement.style.setProperty('--kopf', `${$('#kopf').offsetHeight}px`)).observe($('#kopf'));
+}
+
 // Ereignisse
 document.querySelector('nav').addEventListener('click', (e) => {
   const k = e.target.closest('button[data-tab]');
@@ -423,6 +467,10 @@ $('#suche').addEventListener('input', (e) => { suche = e.target.value; zeichnen(
 $('#inhalt').addEventListener('click', (e) => {
   const fertig = e.target.closest('[data-fertig]');
   if (fertig) { aendern({ id: fertig.dataset.fertig, aktion: 'lesend', an: false }, 'Fertig gelesen'); return; }
+  const lj = e.target.closest('[data-lj]');
+  if (lj) { lesejahrWahl = +lj.dataset.lj; zeichnen(); return; }
+  const au = e.target.closest('[data-autor]');
+  if (au) { wechseln('gelesen'); suche = au.dataset.autor; $('#suche').value = suche; zeichnen(); return; }
   const z = e.target.closest('[data-ziel]');
   if (z) { wechseln(z.dataset.ziel); return; }
   const k = e.target.closest('[data-id]');

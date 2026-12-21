@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anwenden, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
+import { anwenden, lesejahr, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
 
 let n = 0;
 const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
@@ -116,4 +116,36 @@ test('suche ohne Akzente in Titel und Autor', () => {
 test('zusammenAenderungen nach id, sortiert nach Zeit', () => {
   const z = zusammenAenderungen([ae('a', '1'), ae('b', '3')], [ae('b', '3'), ae('c', '2')]);
   assert.deepEqual(z.map((x) => x.id), ['a', 'c', 'b']);
+});
+
+test('Lesejahr wie LesejahrInhalt der Mac-App', () => {
+  const b = [
+    buch('A1', { jahr: 2024, nr: 1, autor: 'Erika Muster', mehr: { seiten: '200' } }),
+    buch('A2', { jahr: 2026, nr: 1, autor: 'Erika Muster', mehr: { seiten: '300 Seiten' } }),
+    buch('A3', { jahr: 2026, nr: 2, autor: 'Erika Muster & Hans Probe', mehr: { seiten: '500' } }),
+    buch('A4', { jahr: 2026, nr: 3, autor: 'Neu Autor' }),
+    buch('Jetzt', { jahr: 2026, mehr: { liestGerade: true, seiten: '900' } }),
+    buch('Ohne', { jahr: null }),
+    buch('Liste', { status: 'leseliste', jahr: null }),
+  ];
+  const l = lesejahr(b, 2026, new Date(2026, 1, 10));
+  assert.equal(l.fokus, 2026);
+  assert.deepEqual(l.jahre.map((j) => [j.jahr, j.buecher]), [[2024, 1], [2025, 0], [2026, 3]]);
+  assert.equal(l.werte.buecher, 3);
+  assert.equal(l.werte.seiten, 800);
+  assert.equal(l.vergleich, '2 mehr als 2024');
+  assert.equal(l.seitenProBuch, 400);
+  assert.equal(l.seitenProTag, 20);               // 800 Seiten bis 10. Februar (41. Tag)
+  assert.deepEqual([l.laengstes.buch.titel, l.laengstes.seiten], ['A3', 500]);
+  assert.deepEqual([l.neu, l.alle], [2, 3]);       // Hans Probe und Neu Autor zum ersten Mal
+  assert.deepEqual(l.mehrfach.map((a) => [a.name, a.anzahl]), [['Erika Muster', 2]]);
+  assert.deepEqual(l.mehrfach[0].buecher.map((x) => x.titel), ['A2', 'A3']);
+  assert.equal(l.ohne, 1);
+  assert.equal(l.erstes, false);
+  assert.equal(lesejahr(b, 2025).fokus, 2026);      // Jahr ohne Bücher: das neueste
+  const alt = lesejahr(b, 2024);
+  assert.equal(alt.erstes, true);
+  assert.equal(alt.seitenProTag, 1);                // 200 Seiten über 366 Tage
+  assert.equal(alt.vergleich, null);
+  assert.equal(lesejahr([], 2026), null);
 });
