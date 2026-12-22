@@ -1,6 +1,6 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen } from './logic.js';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel } from './logic.js';
 import { createSync, encodeContent, readLink, linkFuer, STANDARD_REPO, SyncError } from './sync.js';
 import { sucheOpenLibrary } from './suche.js';
 
@@ -182,7 +182,7 @@ function karte(b, mitNr) {
   let extra = '';
   if (mitNr && b.nr && b.jahrGelesen) extra += `<span class="nr">${b.nr}</span>`;
   if (b.liestGerade) extra += `<span class="marke lesen">Lese ich</span>`;
-  else if (b.nochKaufen) extra += `<span class="marke">Noch kaufen</span>`;
+  else if (b.nochKaufen) extra += `<span class="marke">Noch zu kaufen</span>`;
   return `<button type="button" class="karte" data-id="${esc(b.id)}">${huelle(b, extra)}
     <div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}</div>${b.bewertung ? `<div class="sterne">${sterne(b.bewertung)}</div>` : ''}</button>`;
 }
@@ -212,7 +212,7 @@ function startSeite() {
   const band = (titel, unter, liste, ziel) => (liste.length ? `<section><div class="reihe-kopf"><h2>${esc(titel)}</h2><button type="button" data-ziel="${ziel}">Alle</button></div>
     ${unter ? `<div class="reihe-unter">${esc(unter)}</div>` : ''}<div class="band">${liste.map((b) => karte(b, false)).join('')}</div></section>` : '');
   html += band('Als Nächstes', null, s.naechste, 'leseliste');
-  html += band('Neue Vorschläge', s.rundeName === 'Frühere Vorschläge' ? null : s.rundeName, s.rundeBuecher, 'vorschlaege');
+  html += band('Neue Vorschläge', s.rundeName === 'Frühere Vorschläge' ? null : rundeTitel(s.rundeName), s.rundeBuecher, 'vorschlaege');
   return html + '</div>';
 }
 
@@ -324,13 +324,13 @@ function zeichnen() {
     const l = passend(sortiert(ansicht.leseliste));
     $('#zahl').textContent = anzahl(ansicht.leseliste.length);
     html += abschnitt('Als Nächstes', l.filter((b) => !b.nochKaufen), false);
-    html += abschnitt('Noch kaufen', l.filter((b) => b.nochKaufen), false);
+    html += abschnitt('Noch zu kaufen', l.filter((b) => b.nochKaufen), false);
   } else {
     const n = ansicht.runden.reduce((s, r) => s + r.buecher.length, 0);
     $('#zahl').textContent = n ? `${n} ${n === 1 ? 'Vorschlag' : 'Vorschläge'} von Claude` : '';
     for (const r of ansicht.runden) {
       const l = passend(r.buecher);
-      if (l.length) html += `<section class="abschnitt"><h2>${esc(r.name)}<small>${l.length} ${l.length === 1 ? 'Vorschlag' : 'Vorschläge'}</small></h2><div class="zeilen">${l.map((b) => vzeile(b, b.grund)).join('')}</div></section>`;
+      if (l.length) html += `<section class="abschnitt"><h2>${esc(rundeTitel(r.name))}<small>${l.length} ${l.length === 1 ? 'Vorschlag' : 'Vorschläge'}</small></h2><div class="zeilen">${l.map((b) => vzeile(b, b.grund)).join('')}</div></section>`;
     }
     if (!n) html = `<div class="leer">Noch keine Vorschläge</div>`;
   }

@@ -279,3 +279,11 @@ export function anwenden(stand, aenderungen) {
   return { ...stand, gelesen: z.buecher.filter((b) => b.status === 'gelesen'),
     leseliste: z.buecher.filter((b) => b.status === 'leseliste'), runden: z.runden };
 }
+
+/** Kurzer Titel einer Vorschlagsrunde: „Vorschläge vom 20.12.2026, Runde 2“ wird „Runde 2 · 20.12.2026“,
+ *  die erste Runde eines Tages nur das Datum; andere Namen bleiben (Cedrik, 22.12.2026). */
+export function rundeTitel(name) {
+  const m = /^Vorschläge vom (\d{2}\.\d{2}\.\d{4})(?:, Runde (\d+))?$/.exec(name ?? '');
+  if (!m) return name;
+  return m[2] ? `Runde ${m[2]} · ${m[1]}` : m[1];
+}

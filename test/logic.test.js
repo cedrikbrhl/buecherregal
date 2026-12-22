@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen } from '../site/logic.js';
+import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen, rundeTitel } from '../site/logic.js';
 
 let n = 0;
 const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
@@ -166,4 +166,12 @@ test('Stapel wie Logik.hoehenStapel und Farben wie Logik.regalGenres/farbLegende
   const l = lesejahr(g, 2026);
   assert.equal(l.stapel.flat().length, 5);
   assert.deepEqual(l.farbGenres.slice(0, 2), ['Krimi', 'Fantasy']);
+});
+
+test('Rundentitel kurz: „Runde 2 · 20.12.2026“ statt „Vorschläge vom 20.12.2026, Runde 2“ (22.12.2026)', () => {
+  assert.equal(rundeTitel('Vorschläge vom 20.12.2026, Runde 2'), 'Runde 2 · 20.12.2026');
+  assert.equal(rundeTitel('Vorschläge vom 20.12.2026'), '20.12.2026');
+  assert.equal(rundeTitel('Frühere Vorschläge'), 'Frühere Vorschläge');
+  assert.equal(rundeTitel('Sommerlektüre'), 'Sommerlektüre');
+  assert.equal(rundeTitel(null), null);
 });
