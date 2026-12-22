@@ -164,14 +164,16 @@ export function vergleichText(w, v) {
   return d === 0 ? `So viele wie ${v.jahr}` : `${Math.abs(d)} ${d > 0 ? 'mehr' : 'weniger'} als ${v.jahr}`;
 }
 
-const ohneAkzent = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Zum Vergleichen wie Logik.normalisiert: klein, ohne Akzente, „ß“ wie „ss“, Satzzeichen (auch ' und ’) als Leerzeichen. */
+const normalisiert = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/ß/g, 'ss').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-/** Suche in Titel, Autor und Reihe, ohne Groß/klein und Akzente; jedes Wort muss vorkommen. */
+/** Suche in Titel, Autor und Reihe; jedes Wort muss vorkommen. */
 export function suche(liste, text) {
-  const woerter = ohneAkzent(text).split(/\s+/).filter(Boolean);
+  const woerter = normalisiert(text).split(' ').filter(Boolean);
   if (!woerter.length) return liste;
   return liste.filter((b) => {
-    const h = ohneAkzent(`${b.titel} ${b.untertitel ?? ''} ${b.autor} ${b.reihe ?? ''}`);
+    const h = normalisiert(`${b.titel} ${b.untertitel ?? ''} ${b.autor} ${b.reihe ?? ''}`);
     return woerter.every((w) => h.includes(w));
   });
 }
@@ -327,3 +329,9 @@ export function initialen(name) {
   return w.length === 1 ? erst(w[0]) : erst(w[0]) + erst(w[w.length - 1].split('-')[0]);
 }
 
+
+/** „Fertig gelesen“ auf der Startseite: Das Buch zählt zu dem Jahr, in dem es beendet wurde (wie Logik.fertigGelesen, 22.12.2026). */
+export function fertigAktionen(b, jahr) {
+  const fertig = { id: b.id, aktion: 'lesend', an: false };
+  return (b.jahrGelesen ?? null) === jahr ? [fertig] : [{ id: b.id, aktion: 'jahr', jahr }, fertig];
+}

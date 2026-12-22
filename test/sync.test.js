@@ -102,3 +102,13 @@ test('Buchstabe im Kreis oben rechts kommt über den Link mit (22.12.2026)', () 
   assert.equal(linkFuer('https://x.de/b/', 'tok_1', STANDARD_REPO, 'E'), 'https://x.de/b/#sync=tok_1&name=E');
   assert.equal(linkFuer('https://x.de/b/', 'tok_1', 'laura-muster/regal', 'L'), 'https://x.de/b/#sync=tok_1&repo=laura-muster/regal&name=L');
 });
+
+test('GitHub-Pause wegen zu vieler Anfragen ist kein Schlüsselfehler (22.12.2026)', async () => {
+  const grenze = [403, { message: 'API rate limit exceeded for user ID 1.' }];
+  await assert.rejects(createSync({ token: 'x', fetch: fakeFetch([grenze]) }).ladeStand(), (e) => e.kind === 'limit');
+  await assert.rejects(createSync({ token: 'x', fetch: fakeFetch([[429, {}]]) }).ladeStand(), (e) => e.kind === 'limit');
+  const beimSchreiben = [[404, {}], [403, { message: 'You have exceeded a secondary rate limit.' }]];
+  await assert.rejects(createSync({ token: 'x', fetch: fakeFetch(beimSchreiben) }).senden([{ id: '1', zeit: 'a' }]), (e) => e.kind === 'limit');
+  const ohneRecht = [403, { message: 'Resource not accessible by personal access token' }];
+  await assert.rejects(createSync({ token: 'x', fetch: fakeFetch([ohneRecht]) }).ladeStand(), (e) => e.kind === 'auth');
+});

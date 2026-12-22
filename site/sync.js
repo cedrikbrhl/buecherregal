@@ -1,12 +1,12 @@
 // Bücherregal: Abgleich mit dem privaten Repository cedrikbrhl/buecherregal-daten (21.12.2026).
 // Liest stand.json (schreibt nur der Mac) und hängt Änderungen an aenderungen.json an.
 // Der Schlüssel (fein abgestufter Token, nur dieses Repository, nur Inhalte) liegt nur auf dem Gerät.
-import { zusammenAenderungen } from './logic.js?v=2026-12-22b';
+import { zusammenAenderungen } from './logic.js?v=2026-12-22c';
 
 export class SyncError extends Error {
   constructor(kind, message) {
     super(message);
-    this.kind = kind; // 'auth' | 'offline' | 'other'
+    this.kind = kind; // 'auth' | 'offline' | 'limit' | 'other'
   }
 }
 
@@ -70,7 +70,15 @@ export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fet
     }
   }
 
-  function pruefe(res) {
+  /** GitHub bremst bei zu vielen Anfragen mit 429 oder 403; das ist kein falscher Schlüssel (22.12.2026). */
+  async function pruefeGrenze(res) {
+    if (res.status !== 403 && res.status !== 429) return;
+    const text = await res.json().then((b) => String(b?.message ?? ''), () => '');
+    if (res.status === 429 || /rate limit/i.test(text)) throw new SyncError('limit', 'GitHub macht kurz Pause. Der Abgleich läuft später weiter.');
+  }
+
+  async function pruefe(res) {
+    await pruefeGrenze(res);
     if (res.status === 401 || res.status === 403) throw new SyncError('auth', 'Schlüssel ungültig oder abgelaufen');
     if (!res.ok) throw new SyncError('other', `GitHub antwortet mit ${res.status}`);
   }
@@ -78,7 +86,7 @@ export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fet
   async function lies(p) {
     const res = await rufe(p);
     if (res.status === 404) return null;
-    pruefe(res);
+    await pruefe(res);
     const body = await res.json();
     return { daten: decodeContent(body.content || ''), sha: body.sha };
   }
@@ -105,6 +113,7 @@ export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fet
       const res = await rufe('aenderungen.json', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
       if (res.ok) return neu;
       if (res.status === 409 || res.status === 422) continue; // der Mac war schneller: neu laden und nochmal
+      await pruefeGrenze(res);
       if (res.status === 401 || res.status === 403 || res.status === 404) throw new SyncError('auth', 'Schlüssel ungültig oder ohne Schreibrecht');
       throw new SyncError('other', `GitHub antwortet mit ${res.status}`);
     }
@@ -114,7 +123,7 @@ export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fet
   /** Cover als Rohdaten (ArrayBuffer); das Zwischenspeichern übernimmt die Oberfläche. */
   async function coverDaten(datei) {
     const res = await rufe(`cover/${datei}`, { headers: { Accept: 'application/vnd.github.raw' } });
-    pruefe(res);
+    await pruefe(res);
     return res.arrayBuffer();
   }
 

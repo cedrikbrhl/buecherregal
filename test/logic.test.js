@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen } from '../site/logic.js';
+import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, fertigAktionen } from '../site/logic.js';
 
 let n = 0;
 const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
@@ -203,4 +203,17 @@ test('Initialen aus Vor- und Nachname (22.12.2026)', () => {
   assert.equal(initialen('Homer'), 'H');
   assert.equal(initialen('  élise  maier '), 'ÉM');
   assert.equal(initialen(''), '');
+});
+
+test('suche: gebogener Apostroph und ss statt ß (22.12.2026)', () => {
+  const l = [{ titel: "Käpt'n Muster", autor: 'Erika Muster' }, { titel: 'Große Reise', autor: 'Max Muster' }];
+  assert.deepEqual(suche(l, 'Käpt’n').map((b) => b.titel), ["Käpt'n Muster"]);
+  assert.deepEqual(suche(l, 'grosse').map((b) => b.titel), ['Große Reise']);
+  assert.deepEqual(suche(l, 'große').map((b) => b.titel), ['Große Reise']);
+});
+
+test('Fertig gelesen: zählt zum Jahr, in dem das Buch beendet wurde (22.12.2026)', () => {
+  const b = { id: 'x', status: 'gelesen', liestGerade: true, jahrGelesen: 2026, nr: 3 };
+  assert.deepEqual(fertigAktionen(b, 2026), [{ id: 'x', aktion: 'lesend', an: false }]);
+  assert.deepEqual(fertigAktionen(b, 2027), [{ id: 'x', aktion: 'jahr', jahr: 2027 }, { id: 'x', aktion: 'lesend', an: false }]);
 });

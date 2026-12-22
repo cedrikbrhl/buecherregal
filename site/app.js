@@ -1,12 +1,12 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres } from './logic.js?v=2026-12-22b';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22b';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-22b';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen } from './logic.js?v=2026-12-22c';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22c';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-22c';
 
 const $ = (s) => document.querySelector(s);
-const jetzt = new Date().getFullYear();
+const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
 const namen = { start: 'Start', gelesen: 'Gelesen', leseliste: 'Leseliste', vorschlaege: 'Vorschläge', neu: 'Hinzufügen', verbinden: 'Verbindung', lesejahr: 'Lesejahr' };
 const demo = new URLSearchParams(location.search).has('demo');
 const speicher = demo ? sessionStorage : localStorage;
@@ -48,6 +48,7 @@ let lesejahrWahl = null;                   // im Lesejahr gewähltes Jahr; null 
 let neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
 let beschaeftigt = false;
 let laedt = false;
+let inzwischen = [];                       // während eines Abgleichs hochgeladene eigene Änderungen
 
 const esc = (s) => String(s ?? '').replace(/[\u0080-\u009f]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const anzahl = (n) => `${n} ${n === 1 ? 'Buch' : 'Bücher'}`;
@@ -92,11 +93,13 @@ const sync = () => createSync(demo ? { token, fetch: demoFetch() } : { token, re
 async function laden() {
   if (!token || laedt) return;
   laedt = true;
+  inzwischen = [];
   try {
     const s = sync();
     const [st, q] = await Promise.all([s.ladeStand(), s.ladeAenderungen()]);
     if (st) { stand = st; merke('stand', st); }
-    schlange = q; merke('schlange', q);
+    // Was während des Ladens hochgeladen wurde, fehlt in q noch; sonst springt z. B. eine Bewertung zurück (22.12.2026).
+    schlange = zusammenAenderungen(q, inzwischen); merke('schlange', schlange);
     if (offen.length) await hochladen(s);
     fehler = null;
     zuletzt = new Date().toISOString(); merke('zuletzt', zuletzt);
@@ -117,13 +120,15 @@ async function hochladen(s = sync()) {
   const q = await s.senden(mit);
   const ids = new Set(mit.map((x) => x.id));
   offen = offen.filter((x) => !ids.has(x.id)); merke('offen', offen);
+  if (laedt) inzwischen.push(...mit);
   schlange = q; merke('schlange', q);
 }
 
-function einreihen(eintrag, text) {
-  offen.push({ id: crypto.randomUUID(), zeit: new Date().toISOString(), ...eintrag });
+function einreihen(eintrag, text, blattNeu = true) {
+  // Eine Änderung oder mehrere zusammen, dann in einem Rutsch hochgeladen.
+  for (const e of [eintrag].flat()) offen.push({ id: crypto.randomUUID(), zeit: new Date().toISOString(), ...e });
   merke('offen', offen);
-  neuBerechnen(); zeichnen(); if (blatt) blattZeichnen();
+  neuBerechnen(); zeichnen(); if (blatt && blattNeu) blattZeichnen();
   if (text) hinweis(text);
   hochladen().then(() => { fehler = null; }).catch((e) => { fehler = { kind: e.kind ?? 'other', text: e.message }; }).finally(() => { neuBerechnen(); zustandZeigen(); });
 }
@@ -248,7 +253,7 @@ function startSeite() {
 // Lesejahr wie in der Mac-App, für schmale Bildschirme untereinander (21.12.2026, Cedrik:
 // „Bekommen wir das Lesejahr in die mobile Version?“). Die Bücherstapel der Mac-App fehlen hier.
 function lesejahrSeite() {
-  const l = lesejahr([...ansicht.gelesen, ...ansicht.leseliste], lesejahrWahl ?? ansicht.jahr ?? jetzt);
+  const l = lesejahr([...ansicht.gelesen, ...ansicht.leseliste], lesejahrWahl ?? ansicht.jahr ?? jetzt());
   if (!l) return '<div class="leer">Noch keine Zahlen</div>';
   const mitBuechern = l.jahre.filter((j) => j.buecher > 0).map((j) => j.jahr);
   const i = mitBuechern.indexOf(l.fokus);
@@ -470,7 +475,7 @@ function schliessen() {
 function jahrOptionen(gewaehlt) {
   const min = Math.min(2010, ...((ansicht?.gelesen || []).map((b) => b.jahrGelesen).filter(Boolean)));
   let o = '';
-  for (let j = jetzt; j >= min; j--) o += `<option value="${j}"${gewaehlt === j ? ' selected' : ''}>${j}</option>`;
+  for (let j = jetzt(); j >= min; j--) o += `<option value="${j}"${gewaehlt === j ? ' selected' : ''}>${j}</option>`;
   return o + `<option value=""${gewaehlt == null ? ' selected' : ''}>Weiß ich nicht</option>`;
 }
 
@@ -489,7 +494,7 @@ function blattZeichnen() {
     if (b.grund) html += `<div class="grund"><b>Warum Claude es vorschlägt</b>${esc(b.grund)}</div>`;
     html += `<button type="button" class="knopf" data-act="annehmen">Auf die Leseliste</button>`;
     if (gelesenWahl) {
-      html += `<div class="gruppe"><label class="zeile"><span>Gelesen im Jahr</span><select id="vorschlagJahr">${jahrOptionen(jetzt)}</select></label></div>
+      html += `<div class="gruppe"><label class="zeile"><span>Gelesen im Jahr</span><select id="vorschlagJahr">${jahrOptionen(jetzt())}</select></label></div>
         <button type="button" class="knopf zweit" data-act="annehmenGelesen">Als gelesen eintragen</button>`;
     } else {
       html += `<div class="paar"><button type="button" class="knopf zweit" data-act="gelesenWahl">Schon gelesen</button>
@@ -506,7 +511,7 @@ function blattZeichnen() {
     html += `<button type="button" class="knopf zweit" data-act="zurLeseliste">Auf die Leseliste verschieben</button>`;
   } else {
     html += `<div class="gruppe"><label class="zeile"><span>Muss ich noch kaufen</span><input type="checkbox" class="schalter" data-act="kaufen"${b.nochKaufen ? ' checked' : ''}></label></div>
-      <button type="button" class="knopf" data-act="gelesen">Als gelesen eintragen (${jetzt})</button>`;
+      <button type="button" class="knopf" data-act="gelesen">Als gelesen eintragen (${jetzt()})</button>`;
   }
   if (f.art === 'buch') html += `<h3>Notiz</h3><textarea id="notiz" placeholder="Eigene Gedanken zum Buch">${esc(b.notiz)}</textarea>`;
   if (b.inhalt) html += `<h3>Inhalt</h3><p class="inhalt">${esc(b.inhalt)}</p>${b.inhaltQuelle ? `<div class="quelle">Quelle: ${esc(b.inhaltQuelle)}</div>` : ''}`;
@@ -555,7 +560,8 @@ function notizSichern(feld) {
   if (!f || f.art !== 'buch') return;
   const text = feld.value.trim();
   if (text === (f.b.notiz || '').trim()) return;
-  aendern({ id: f.b.id, aktion: 'notiz', text }, 'Notiz gesichert');
+  // Das Blatt nicht neu zeichnen: Sonst verschwindet der Knopf, auf den gerade getippt wird (22.12.2026).
+  einreihen({ aktion: { id: f.b.id, aktion: 'notiz', text } }, 'Notiz gesichert', false);
 }
 
 function wechseln(ziel) {
@@ -590,7 +596,13 @@ $('#filterMarke').addEventListener('click', (e) => {
 });
 $('#inhalt').addEventListener('click', (e) => {
   const fertig = e.target.closest('[data-fertig]');
-  if (fertig) { aendern({ id: fertig.dataset.fertig, aktion: 'lesend', an: false }, 'Fertig gelesen'); return; }
+  if (fertig) {
+    const b = finde(fertig.dataset.fertig)?.b;
+    if (!b) return;
+    const liste = fertigAktionen(b, jetzt());
+    einreihen(liste.map((aktion) => ({ aktion })), liste.length > 1 ? `Fertig gelesen, zählt zu ${jetzt()}` : 'Fertig gelesen');
+    return;
+  }
   const lj = e.target.closest('[data-lj]');
   if (lj) { lesejahrWahl = +lj.dataset.lj; zeichnen(); return; }
   const fi = e.target.closest('[data-filter]');
@@ -614,11 +626,11 @@ $('#inhalt').addEventListener('click', (e) => {
   const k = e.target.closest('[data-id]');
   if (k) { oeffnen({ art: 'buch', id: k.dataset.id }); return; }
   const t = e.target.closest('[data-treffer]');
-  if (t) { neu.treffer = neu.liste[+t.dataset.treffer]; neu.wahl = { status: 'leseliste', jahr: jetzt, lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' }); return; }
+  if (t) { neu.treffer = neu.liste[+t.dataset.treffer]; neu.wahl = { status: 'leseliste', jahr: jetzt(), lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' }); return; }
   if (e.target.closest('#ohneSuche')) {
     neu.titel = $('#neuTitel').value.trim(); neu.autor = $('#neuAutor').value.trim();
     if (!neu.titel) { hinweis('Bitte einen Titel eingeben'); return; }
-    neu.treffer = null; neu.wahl = { status: 'leseliste', jahr: jetzt, lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' });
+    neu.treffer = null; neu.wahl = { status: 'leseliste', jahr: jetzt(), lesend: false, kaufen: false, sterne: 0 }; oeffnen({ art: 'neu' });
     return;
   }
   if (e.target.closest('#jetzt')) { laden().then(() => hinweis(fehler && fehler.kind !== 'leer' ? fehler.text : 'Abgeglichen')); zustandZeigen(); return; }
@@ -667,6 +679,9 @@ $('#blattInhalt').addEventListener('click', (e) => {
   }
   const id = blatt?.id;
   if (!id) return;
+  // Bleibt der Cursor beim Tippen auf einen Knopf im Notizfeld, die Notiz zuerst sichern.
+  const n = $('#notiz');
+  if (n && e.target !== n) notizSichern(n);
   const st = e.target.closest('[data-stern]');
   if (st) {
     const f = finde(id), n = +st.dataset.stern;
@@ -685,7 +700,7 @@ $('#blattInhalt').addEventListener('click', (e) => {
     }
     case 'ablehnen': if (confirm('Diesen Vorschlag ausblenden? Er kommt nicht wieder.')) { schliessen(); aendern({ id, aktion: 'ablehnen' }, 'Vorschlag ausgeblendet'); } break;
     case 'zurLeseliste': aendern({ id, aktion: 'status', text: 'leseliste' }, 'Auf die Leseliste verschoben'); break;
-    case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt }, 'Als gelesen eingetragen'); break;
+    case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt() }, 'Als gelesen eingetragen'); break;
   }
 });
 $('#blattInhalt').addEventListener('change', (e) => {

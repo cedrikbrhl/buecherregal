@@ -1,8 +1,10 @@
 // Bücherregal: Seite auch ohne Netz öffnen. Immer zuerst das Netz, sonst die gespeicherte Fassung.
-const NAME = 'regal-v1';
-const SCHALE = ['./', 'index.html', 'app.css', 'app.js', 'logic.js', 'sync.js', 'suche.js', 'manifest.webmanifest', 'symbol.png'];
+// Module mit genau der Adresse, unter der app.js und sync.js sie laden (22.12.2026). Neue Versionsnummer: hier mitändern
+// und NAME hochzählen; test/sw.test.js prüft das.
+const NAME = 'regal-v2';
+const SCHALE = ['./', 'index.html', 'app.css', 'app.js', 'logic.js?v=2026-12-22c', 'sync.js?v=2026-12-22c', 'suche.js?v=2026-12-22c', 'manifest.webmanifest', 'symbol.png'];
 
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(NAME).then((c) => c.addAll(SCHALE))); self.skipWaiting(); });
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(NAME).then((c) => c.addAll(SCHALE.map((u) => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   // Nur eigene Caches: Die Trainings-App liegt unter derselben Adresse.
   e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('regal-') && n !== NAME && n !== 'regal-cover-v1').map((n) => caches.delete(n)))));
@@ -14,5 +16,5 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok) { const k = r.clone(); caches.open(NAME).then((c) => c.put(e.request, k)); }
     return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+  }).catch(async () => (await caches.match(e.request)) ?? caches.match(e.request, { ignoreSearch: true })));
 });
