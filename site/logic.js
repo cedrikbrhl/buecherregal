@@ -287,3 +287,43 @@ export function rundeTitel(name) {
   if (!m) return name;
   return m[2] ? `Runde ${m[2]} · ${m[1]}` : m[1];
 }
+
+// Stöbern unter der Suche (Cedrik, 22.12.2026): wie die Seitenleiste der Mac-App,
+// Genres ab 3 Büchern und Autor:innen ab 2 Büchern aus Gelesen und Leseliste.
+const eigene = (l) => l.filter((b) => b.status === 'gelesen' || b.status === 'leseliste');
+function haeufigkeit(werte) {
+  const z = new Map();
+  for (const w of werte) z.set(w, (z.get(w) ?? 0) + 1);
+  return [...z].map(([name, anzahl]) => ({ name, anzahl }))
+    .sort((a, b) => b.anzahl - a.anzahl || a.name.localeCompare(b.name, 'de'));
+}
+
+/** Übersicht fürs Stöbern: Genres, Autor:innen, Zahl der Lieblinge und der Bücher zum Kaufen. */
+export function stoebern(buecher) {
+  const l = eigene(buecher);
+  return {
+    genres: haeufigkeit(l.map((b) => genresVon(b.genre)[0]).filter(Boolean)).filter((x) => x.anzahl >= 3),
+    autoren: haeufigkeit(l.flatMap((b) => autoren(b.autor))).filter((x) => x.anzahl >= 2),
+    lieblinge: l.filter((b) => b.status === 'gelesen' && b.bewertung === 5).length,
+    kaufen: l.filter((b) => b.status === 'leseliste' && b.nochKaufen).length,
+  };
+}
+
+/** Bücher zu einem Filter aus dem Stöbern: { art: 'genre' | 'autor' | 'lieblinge' | 'kaufen', wert }. */
+export function filtern(buecher, f) {
+  const l = eigene(buecher);
+  if (f.art === 'genre') return l.filter((b) => genresVon(b.genre)[0] === f.wert);
+  if (f.art === 'autor') return l.filter((b) => autoren(b.autor).includes(f.wert));
+  if (f.art === 'lieblinge') return l.filter((b) => b.status === 'gelesen' && b.bewertung === 5);
+  if (f.art === 'kaufen') return l.filter((b) => b.status === 'leseliste' && b.nochKaufen);
+  return [];
+}
+
+/** Initialen aus Vor- und Nachname: „Erika Muster“ → „EM“ (wie Logik.initialen). */
+export function initialen(name) {
+  const w = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return '';
+  const erst = (x) => x.replace(/^[^\p{L}]+/u, '').charAt(0).toUpperCase();
+  return w.length === 1 ? erst(w[0]) : erst(w[0]) + erst(w[w.length - 1].split('-')[0]);
+}
+

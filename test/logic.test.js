@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen, rundeTitel } from '../site/logic.js';
+import { anwenden, lesejahr, hoehenStapel, buchDicke, regalGenres, farbLegende, startUeberblick, vergleichText, sortiert, suche, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen } from '../site/logic.js';
 
 let n = 0;
 const buch = (titel, o = {}) => ({ id: o.id ?? `id-${++n}`, titel, autor: o.autor ?? 'A', status: o.status ?? 'gelesen',
@@ -174,4 +174,33 @@ test('Rundentitel kurz: „Runde 2 · 20.12.2026“ statt „Vorschläge vom 20.
   assert.equal(rundeTitel('Frühere Vorschläge'), 'Frühere Vorschläge');
   assert.equal(rundeTitel('Sommerlektüre'), 'Sommerlektüre');
   assert.equal(rundeTitel(null), null);
+});
+
+test('Stöbern unter der Suche: Genres ab 3, Autor:innen ab 2, Lieblinge und Kaufen (22.12.2026)', () => {
+  const b = (id, status, genre, autor, x = {}) => ({ id, titel: id, status, genre, autor, ...x });
+  const l = [
+    b('a', 'gelesen', 'Krimi · Humor', 'Erika Muster', { bewertung: 5 }),
+    b('b', 'gelesen', 'Krimi', 'Erika Muster & Max Probe'),
+    b('c', 'leseliste', 'Krimi', 'Max Probe', { nochKaufen: true }),
+    b('d', 'gelesen', 'Roman', 'Lina Test', { bewertung: 4 }),
+    b('e', 'vorschlag', 'Krimi', 'Erika Muster'),
+  ];
+  const s = stoebern(l);
+  assert.deepEqual(s.genres, [{ name: 'Krimi', anzahl: 3 }]);
+  assert.deepEqual(s.autoren, [{ name: 'Erika Muster', anzahl: 2 }, { name: 'Max Probe', anzahl: 2 }]);
+  assert.equal(s.lieblinge, 1);
+  assert.equal(s.kaufen, 1);
+  assert.deepEqual(filtern(l, { art: 'genre', wert: 'Krimi' }).map((x) => x.id), ['a', 'b', 'c']);
+  assert.deepEqual(filtern(l, { art: 'autor', wert: 'Max Probe' }).map((x) => x.id), ['b', 'c']);
+  assert.deepEqual(filtern(l, { art: 'lieblinge' }).map((x) => x.id), ['a']);
+  assert.deepEqual(filtern(l, { art: 'kaufen' }).map((x) => x.id), ['c']);
+});
+
+test('Initialen aus Vor- und Nachname (22.12.2026)', () => {
+  assert.equal(initialen('Erika Muster'), 'EM');
+  assert.equal(initialen('Anna de la Probe-Test'), 'AP');
+  assert.equal(initialen('J. R. Muster'), 'JM');
+  assert.equal(initialen('Homer'), 'H');
+  assert.equal(initialen('  élise  maier '), 'ÉM');
+  assert.equal(initialen(''), '');
 });

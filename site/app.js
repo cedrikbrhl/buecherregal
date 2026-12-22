@@ -1,6 +1,6 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel } from './logic.js';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres } from './logic.js';
 import { createSync, encodeContent, readLink, linkFuer, STANDARD_REPO, SyncError } from './sync.js';
 import { sucheOpenLibrary } from './suche.js';
 
@@ -36,6 +36,10 @@ let fehler = null;                         // { kind, text }
 let tab = namen[localStorage.getItem('br-tab')] && localStorage.getItem('br-tab') !== 'verbinden' ? localStorage.getItem('br-tab') : 'start';
 if (!token) tab = 'verbinden';
 let suche = '';
+let stoebernOffen = false;                 // Übersicht unter der Suche (Genres, Autor:innen), 22.12.2026
+let filter = null;                         // { art: 'genre' | 'autor' | 'lieblinge' | 'kaufen', wert, titel }
+let filterTeil = 'alle';                   // alle | gelesen | leseliste
+let alleAutoren = false;
 let blatt = null;
 let gelesenWahl = false;
 let lesejahrWahl = null;                   // im Lesejahr gewähltes Jahr; null = das neueste
@@ -50,6 +54,16 @@ const reihe = (b) => (b.reihe ? (b.band ? `${b.reihe} · Band ${b.band}` : b.rei
 const zahlText = (n) => n.toLocaleString('de-DE');
 const uhrzeit = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const genre = (b) => (b.genre ? String(b.genre).split(/[,;]/)[0].trim() : '');
+
+// Suchzeile mit Platz für die Filtermarke und „Abbrechen“. Im Skript gebaut statt in index.html,
+// damit eine noch zwischengespeicherte alte Seite mit dem neuen Skript nicht bricht (22.12.2026).
+{
+  const feld = $('#suche');
+  const zeile = document.createElement('div'); zeile.className = 'suchzeile';
+  zeile.innerHTML = '<div class="suchrahmen"><span class="filtermarke" id="filterMarke" hidden></span></div><button type="button" class="abbrechen" id="abbrechen" hidden>Abbrechen</button>';
+  feld.replaceWith(zeile);
+  zeile.firstChild.append(feld);
+}
 
 /** Was die App zeigt: Stand vom Mac plus alle noch nicht übernommenen Änderungen. */
 let ansicht = null;
@@ -290,6 +304,52 @@ function verbindenSeite() {
   </div>`;
 }
 
+/** Farbklasse eines Genres wie im Lesejahr; andere Genres bekommen den Ton für „Weitere“. */
+function genreKlasse(g) {
+  const i = regalGenres([...ansicht.gelesen, ...ansicht.leseliste]).indexOf(g);
+  return i >= 0 ? `g${i}` : 'g-weitere';
+}
+
+function stoebernSeite() {
+  const s = stoebern([...ansicht.gelesen, ...ansicht.leseliste]);
+  const autoren = alleAutoren ? s.autoren : s.autoren.slice(0, 3);
+  let html = '<div class="stoebern"><div class="chips">';
+  if (s.lieblinge) html += `<button type="button" class="chip" data-filter="lieblinge"><span class="stern">★</span>Lieblinge <i>${s.lieblinge}</i></button>`;
+  if (s.kaufen) html += `<button type="button" class="chip" data-filter="kaufen">Noch zu kaufen <i>${s.kaufen}</i></button>`;
+  html += '</div>';
+  if (s.genres.length) html += `<h2>Genres</h2><div class="kacheln">${s.genres.map((g) => `<button type="button" class="kachel ${genreKlasse(g.name)}" data-filter="genre" data-wert="${esc(g.name)}"><b></b><span>${esc(g.name)}</span><i>${g.anzahl}</i></button>`).join('')}</div>`;
+  if (s.autoren.length) {
+    html += `<div class="reihe-kopf"><h2>Autor:innen</h2>${s.autoren.length > 3 ? `<button type="button" data-alle-autoren>${alleAutoren ? 'Weniger' : `Alle ${s.autoren.length}`}</button>` : ''}</div>
+      <div class="personen">${autoren.map((a) => `<button type="button" class="person" data-filter="autor" data-wert="${esc(a.name)}"><span class="initialen" aria-hidden="true">${esc(initialen(a.name))}</span><span>${esc(a.name)}</span><i>${a.anzahl}</i></button>`).join('')}</div>`;
+  }
+  return html + '</div>';
+}
+
+function filterSeite(passend) {
+  const alle = sortiert(filtern([...ansicht.gelesen, ...ansicht.leseliste], filter));
+  const n = { gelesen: alle.filter((b) => b.status === 'gelesen').length, leseliste: alle.filter((b) => b.status === 'leseliste').length };
+  const teil = n.gelesen && n.leseliste ? filterTeil : 'alle';
+  const l = passend(teil === 'alle' ? alle : alle.filter((b) => b.status === teil));
+  let html = `<section class="abschnitt"><h2>${esc(filter.titel)}<small>${anzahl(alle.length)}</small></h2>`;
+  if (n.gelesen && n.leseliste) {
+    const knopf = (t, name) => `<button type="button" data-teil="${t}" aria-pressed="${teil === t}">${name}</button>`;
+    html += `<div class="teile">${knopf('alle', 'Alle')}${knopf('gelesen', `Gelesen ${n.gelesen}`)}${knopf('leseliste', `Leseliste ${n.leseliste}`)}</div>`;
+  }
+  html += l.length ? `<div class="raster">${l.map((b) => karte(b, false)).join('')}</div>` : `<div class="leer">Kein Buch passt zur Suche.</div>`;
+  return html + '</section>';
+}
+
+/** Kopfzeile passend zum Stöbern: Marke im Suchfeld, „Abbrechen“ daneben. */
+function sucheZeigen() {
+  const m = $('#filterMarke');
+  m.hidden = !filter;
+  m.className = `filtermarke ${filter?.art === 'genre' ? genreKlasse(filter.wert) : ''}`;
+  m.innerHTML = filter ? `<span>${esc(filter.titel)}</span><button type="button" id="filterWeg" aria-label="Filter entfernen">×</button>` : '';
+  $('#suche').style.paddingLeft = filter ? `${m.offsetWidth + 40}px` : '';
+  $('#suche').placeholder = filter ? 'Darin suchen' : 'Titel oder Autor suchen';
+  $('#abbrechen').hidden = !stoebernOffen;
+}
+
 function zeichnen() {
   document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
   $('#titel').textContent = namen[tab];
@@ -298,11 +358,18 @@ function zeichnen() {
   document.querySelector('nav').style.display = token ? '' : 'none';
   const main = $('#inhalt');
   zustandZeigen();
+  sucheZeigen();
   if (tab === 'verbinden') { $('#zahl').textContent = ''; return; }
   if (tab === 'neu') { $('#zahl').textContent = ''; main.innerHTML = neuSeite(); coverFuellen(main); return; }
   if (!ansicht) { main.innerHTML = `<div class="status">${laedt ? 'Bücher werden geladen …' : 'Noch keine Bücher geladen.'}</div>`; return; }
   let html = '';
   const passend = (l) => sucheIn(l, suche);
+  if (stoebernOffen && tab !== 'lesejahr' && (filter || !suche)) {
+    $('#zahl').textContent = '';
+    main.innerHTML = filter ? filterSeite(passend) : stoebernSeite();
+    coverFuellen(main);
+    return;
+  }
   if (tab === 'lesejahr') {
     $('#zahl').textContent = '';
     html = lesejahrSeite();
@@ -476,6 +543,7 @@ function notizSichern(feld) {
 function wechseln(ziel) {
   tab = ziel; if (ziel !== 'verbinden') localStorage.setItem('br-tab', tab);
   suche = ''; $('#suche').value = '';
+  stoebernOffen = false; filter = null; filterTeil = 'alle';
   zeichnen(); window.scrollTo(0, 0);
 }
 
@@ -493,13 +561,36 @@ document.querySelector('nav').addEventListener('click', (e) => {
 });
 $('#zumVerbinden').addEventListener('click', () => wechseln('verbinden'));
 $('#suche').addEventListener('input', (e) => { suche = e.target.value; zeichnen(); });
+$('#suche').addEventListener('focus', () => { if (!stoebernOffen) { stoebernOffen = true; zeichnen(); window.scrollTo(0, 0); } });
+$('#abbrechen').addEventListener('click', () => {
+  stoebernOffen = false; filter = null; filterTeil = 'alle'; suche = ''; $('#suche').value = ''; $('#suche').blur();
+  zeichnen(); window.scrollTo(0, 0);
+});
+$('#filterMarke').addEventListener('click', (e) => {
+  if (!e.target.closest('#filterWeg')) return;
+  filter = null; filterTeil = 'alle'; zeichnen(); window.scrollTo(0, 0);
+});
 $('#inhalt').addEventListener('click', (e) => {
   const fertig = e.target.closest('[data-fertig]');
   if (fertig) { aendern({ id: fertig.dataset.fertig, aktion: 'lesend', an: false }, 'Fertig gelesen'); return; }
   const lj = e.target.closest('[data-lj]');
   if (lj) { lesejahrWahl = +lj.dataset.lj; zeichnen(); return; }
+  const fi = e.target.closest('[data-filter]');
+  if (fi) {
+    const art = fi.dataset.filter, wert = fi.dataset.wert;
+    filter = { art, wert, titel: art === 'lieblinge' ? 'Lieblinge' : art === 'kaufen' ? 'Noch zu kaufen' : wert };
+    filterTeil = 'alle'; suche = ''; $('#suche').value = ''; $('#suche').blur();
+    zeichnen(); window.scrollTo(0, 0); return;
+  }
+  if (e.target.closest('[data-alle-autoren]')) { alleAutoren = !alleAutoren; zeichnen(); return; }
+  const te = e.target.closest('[data-teil]');
+  if (te) { filterTeil = te.dataset.teil; zeichnen(); return; }
   const au = e.target.closest('[data-autor]');
-  if (au) { wechseln('gelesen'); suche = au.dataset.autor; $('#suche').value = suche; zeichnen(); return; }
+  if (au) {
+    // Aus dem Lesejahr: alle Bücher der Person wie beim Stöbern (22.12.2026).
+    wechseln('gelesen'); stoebernOffen = true; filter = { art: 'autor', wert: au.dataset.autor, titel: au.dataset.autor };
+    zeichnen(); return;
+  }
   const z = e.target.closest('[data-ziel]');
   if (z) { wechseln(z.dataset.ziel); return; }
   const k = e.target.closest('[data-id]');
