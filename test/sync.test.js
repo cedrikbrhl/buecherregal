@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSync, encodeContent, decodeContent, readLinkToken, readLink, linkFuer, repoPruefen, STANDARD_REPO, SyncError } from '../site/sync.js';
+import { createSync, encodeContent, decodeContent, readLinkToken, readLink, linkFuer, repoPruefen, kuerzelPruefen, STANDARD_REPO, SyncError } from '../site/sync.js';
 
 function fakeFetch(antworten) {
   const anfragen = [];
@@ -26,9 +26,9 @@ test('Verbindungslink', () => {
 });
 
 test('Verbindungslink mit eigenem Repository (Lauras Regal, 21.12.2026)', async () => {
-  assert.deepEqual(readLink('#sync=tok_1'), { token: 'tok_1', repo: null });
-  assert.deepEqual(readLink('#sync=tok_1&repo=laura-muster/regal'), { token: 'tok_1', repo: 'laura-muster/regal' });
-  assert.deepEqual(readLink('#sync=tok_1&repo=kaputt'), { token: 'tok_1', repo: null });
+  assert.deepEqual(readLink('#sync=tok_1'), { token: 'tok_1', repo: null, kuerzel: null });
+  assert.deepEqual(readLink('#sync=tok_1&repo=laura-muster/regal'), { token: 'tok_1', repo: 'laura-muster/regal', kuerzel: null });
+  assert.deepEqual(readLink('#sync=tok_1&repo=kaputt'), { token: 'tok_1', repo: null, kuerzel: null });
   assert.equal(readLink('#anders'), null);
   assert.equal(linkFuer('https://x.de/b/', 'tok_1', STANDARD_REPO), 'https://x.de/b/#sync=tok_1');
   assert.equal(linkFuer('https://x.de/b/', 'tok_1', 'laura-muster/regal'), 'https://x.de/b/#sync=tok_1&repo=laura-muster/regal');
@@ -89,4 +89,16 @@ test('coverDaten holt die Rohdatei', async () => {
   assert.equal(new TextDecoder().decode(d), 'JPEG');
   assert.match(f.anfragen[0].url, /contents\/cover\/ab%20c\.jpg/);
   assert.equal(f.anfragen[0].headers.Accept, 'application/vnd.github.raw');
+});
+
+test('Buchstabe im Kreis oben rechts kommt über den Link mit (22.12.2026)', () => {
+  assert.deepEqual(readLink('#sync=tok_1&name=E'), { token: 'tok_1', repo: null, kuerzel: 'E' });
+  assert.deepEqual(readLink('#sync=tok_1&repo=laura-muster/regal&name=l'), { token: 'tok_1', repo: 'laura-muster/regal', kuerzel: 'L' });
+  assert.equal(readLink('#sync=tok_1&name=%3Cb%3E').kuerzel, 'B');
+  assert.equal(kuerzelPruefen(' ém '), 'ÉM');
+  assert.equal(kuerzelPruefen('Erika'), 'ER');
+  assert.equal(kuerzelPruefen('1!'), null);
+  assert.equal(kuerzelPruefen(''), null);
+  assert.equal(linkFuer('https://x.de/b/', 'tok_1', STANDARD_REPO, 'E'), 'https://x.de/b/#sync=tok_1&name=E');
+  assert.equal(linkFuer('https://x.de/b/', 'tok_1', 'laura-muster/regal', 'L'), 'https://x.de/b/#sync=tok_1&repo=laura-muster/regal&name=L');
 });

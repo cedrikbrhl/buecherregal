@@ -1,8 +1,9 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres } from './logic.js';
-import { createSync, encodeContent, readLink, linkFuer, STANDARD_REPO, SyncError } from './sync.js';
-import { sucheOpenLibrary } from './suche.js';
+// Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres } from './logic.js?v=2026-12-22b';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22b';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-22b';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = new Date().getFullYear();
@@ -19,9 +20,10 @@ const link = readLink(location.hash);
 if (link) {
   if (localStorage.getItem('br-repo') !== link.repo && (localStorage.getItem('br-repo') || link.repo)) {
     // Anderes Regal: alten Stand vergessen, damit keine fremden Bücher stehen bleiben.
-    ['stand', 'schlange', 'offen', 'zuletzt'].forEach((k) => localStorage.removeItem('br-' + k));
+    ['stand', 'schlange', 'offen', 'zuletzt', 'kuerzel'].forEach((k) => localStorage.removeItem('br-' + k));
   }
   localStorage.setItem('br-token', link.token);
+  if (link.kuerzel) localStorage.setItem('br-kuerzel', link.kuerzel);
   if (link.repo) localStorage.setItem('br-repo', link.repo); else localStorage.removeItem('br-repo');
   history.replaceState(null, '', location.pathname + location.search);
 }
@@ -134,7 +136,20 @@ function zustandZeigen() {
     : fehler.kind === 'offline' ? `Keine Verbindung.${offen.length ? ' Deine Änderungen werden später hochgeladen.' : ''}` : fehler.text;
   $('#nochmal').style.display = fehler?.kind === 'leer' ? 'none' : '';
   $('#zumVerbinden').classList.toggle('warn', !!ohneNetz);
+  kreisZeigen();
   if (tab === 'verbinden') $('#inhalt').innerHTML = verbindenSeite();
+}
+
+// Oben rechts: Kreis mit dem eigenen Buchstaben wie ein angemeldetes Konto (Cedrik, 22.12.2026).
+// Der Buchstabe bleibt nur auf dem Gerät; ohne ihn steht ein Personen-Symbol im Kreis.
+const personSymbol = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.3-3.4 4-5 7-5s5.7 1.6 7 5"/></svg>';
+function kreisZeigen() {
+  const k = localStorage.getItem('br-kuerzel');
+  const knopf = $('#zumVerbinden');
+  const inhalt = k ? `<span class="kuerzel">${esc(k)}</span>` : personSymbol;
+  if (knopf.dataset.inhalt !== inhalt) { knopf.innerHTML = inhalt; knopf.dataset.inhalt = inhalt; }
+  knopf.classList.add('konto');
+  knopf.setAttribute('aria-label', fehler && fehler.kind !== 'leer' ? 'Verbindung, Abgleich gestört' : 'Verbindung');
 }
 
 function hinweis(text) {
@@ -292,6 +307,7 @@ function verbindenSeite() {
     <div class="gruppe">
       <div class="zeile"><b>Zustand</b><span>${esc(zustand)}</span></div>
       ${stand ? `<div class="zeile"><b>Stand vom Mac</b><span>${esc(new Date(stand.erzeugt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))}</span></div>` : ''}
+      <label class="zeile"><b>Buchstabe oben rechts</b><input id="kuerzel" class="kuerzel-feld" maxlength="2" autocomplete="off" autocapitalize="characters" placeholder="z. B. C" value="${esc(localStorage.getItem('br-kuerzel') || '')}"></label>
       ${n ? `<div class="zeile"><b>Noch nicht hochgeladen</b><span>${n} ${n === 1 ? 'Änderung' : 'Änderungen'}</span></div>` : ''}
     </div>
     ${demo ? '' : `<form id="schluesselForm"><h3>Schlüssel</h3><input class="eingabe" id="schluessel" type="password" autocomplete="off" placeholder="${token ? 'Gespeichert' : 'github_pat_…'}">
@@ -609,7 +625,7 @@ $('#inhalt').addEventListener('click', (e) => {
     localStorage.removeItem('br-token'); token = null; fehler = null; wechseln('verbinden'); return;
   }
   if (e.target.closest('#teilen')) {
-    const url = linkFuer(location.origin + location.pathname, token, repo);
+    const url = linkFuer(location.origin + location.pathname, token, repo, localStorage.getItem('br-kuerzel'));
     if (navigator.share) navigator.share({ title: 'Bücherregal verbinden', url }).catch(() => {});
     else navigator.clipboard?.writeText(url).then(() => hinweis('Link kopiert'));
   }
@@ -624,6 +640,14 @@ $('#inhalt').addEventListener('submit', (e) => {
     hinweis('Schlüssel gespeichert');
     wechseln('start'); laden();
   }
+});
+$('#inhalt').addEventListener('change', (e) => {
+  if (e.target.id !== 'kuerzel') return;
+  const k = kuerzelPruefen(e.target.value);
+  if (k) localStorage.setItem('br-kuerzel', k); else localStorage.removeItem('br-kuerzel');
+  e.target.value = k || '';
+  kreisZeigen();
+  hinweis(k ? 'Buchstabe gespeichert' : 'Buchstabe entfernt');
 });
 $('#inhalt').addEventListener('input', (e) => { if (e.target.id === 'neuTitel') neu.titel = e.target.value; if (e.target.id === 'neuAutor') neu.autor = e.target.value; });
 $('#zu').addEventListener('click', schliessen);

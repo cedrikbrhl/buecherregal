@@ -1,7 +1,7 @@
 // Bücherregal: Abgleich mit dem privaten Repository cedrikbrhl/buecherregal-daten (21.12.2026).
 // Liest stand.json (schreibt nur der Mac) und hängt Änderungen an aenderungen.json an.
 // Der Schlüssel (fein abgestufter Token, nur dieses Repository, nur Inhalte) liegt nur auf dem Gerät.
-import { zusammenAenderungen } from './logic.js';
+import { zusammenAenderungen } from './logic.js?v=2026-12-22b';
 
 export class SyncError extends Error {
   constructor(kind, message) {
@@ -32,10 +32,19 @@ export function repoPruefen(eingabe) {
   return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
 }
 
-/** Liest Schlüssel und Repository aus einem Verbindungslink (…/#sync=<token>[&repo=<besitzer/name>]). */
+/** Buchstabe für den Kreis oben rechts: ein bis zwei Buchstaben, groß geschrieben (22.12.2026). */
+export function kuerzelPruefen(eingabe) {
+  const b = [...String(eingabe ?? '')].filter((z) => /\p{L}/u.test(z)).slice(0, 2).join('').toUpperCase();
+  return b || null;
+}
+
+/** Liest Schlüssel, Repository und Buchstaben aus einem Verbindungslink (…/#sync=<token>[&repo=<besitzer/name>][&name=<Buchstabe>]). */
 export function readLink(hash) {
-  const m = /^#sync=([A-Za-z0-9_]+)(?:&repo=([^&]*))?$/.exec(hash || '');
-  return m ? { token: m[1], repo: m[2] ? repoPruefen(decodeURIComponent(m[2])) : null } : null;
+  const m = /^#sync=([A-Za-z0-9_]+)((?:&[a-z]+=[^&]*)*)$/.exec(hash || '');
+  if (!m) return null;
+  const teile = new URLSearchParams(m[2].slice(1));
+  const wert = (k) => { const v = teile.get(k); return v ? v : null; };
+  return { token: m[1], repo: wert('repo') ? repoPruefen(wert('repo')) : null, kuerzel: wert('name') ? kuerzelPruefen(wert('name')) : null };
 }
 
 export function readLinkToken(hash) {
@@ -43,8 +52,8 @@ export function readLinkToken(hash) {
 }
 
 /** Link für ein weiteres eigenes Gerät; das Repository nur, wenn es nicht Cedriks ist. */
-export function linkFuer(basis, token, repo) {
-  return `${basis}#sync=${token}${repo && repo !== STANDARD_REPO ? `&repo=${repo}` : ''}`;
+export function linkFuer(basis, token, repo, kuerzel) {
+  return `${basis}#sync=${token}${repo && repo !== STANDARD_REPO ? `&repo=${repo}` : ''}${kuerzel ? `&name=${encodeURIComponent(kuerzel)}` : ''}`;
 }
 
 export function createSync({ token, repo = STANDARD_REPO, fetch = globalThis.fetch.bind(globalThis) }) {
