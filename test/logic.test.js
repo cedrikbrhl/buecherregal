@@ -27,6 +27,10 @@ test('Startseite wie Logik.start', () => {
   assert.equal(vergleichText({ jahr: 2026, buecher: 5 }, { jahr: 2025, buecher: 2 }), '3 mehr als 2025');
   assert.equal(vergleichText({ jahr: 2026, buecher: 1 }, { jahr: 2025, buecher: 2 }), '1 weniger als 2025');
   assert.equal(vergleichText({ jahr: 2026, buecher: 1 }, null), null);
+  // Ein angefangenes Jahr nicht mit einem ganzen vergleichen (am 1. Januar stand sonst „38 weniger als 2026“)
+  assert.equal(vergleichText({ jahr: 2027, buecher: 0 }, { jahr: 2026, buecher: 38 }, true), '2026 waren es 38');
+  assert.equal(vergleichText({ jahr: 2027, buecher: 0 }, { jahr: 2026, buecher: 1 }, true), '2026 war es 1');
+  assert.equal(vergleichText({ jahr: 2027, buecher: 0 }, null, true), null);
   assert.equal(s.rundeName, 'Runde 2');
   const leer = startUeberblick(standAus([]));
   assert.equal(leer.diesesJahr.buecher, 0); assert.equal(leer.vorjahr, null); assert.equal(leer.rundeName, null);
@@ -133,7 +137,8 @@ test('Lesejahr wie LesejahrInhalt der Mac-App', () => {
   assert.deepEqual(l.jahre.map((j) => [j.jahr, j.buecher]), [[2024, 1], [2025, 0], [2026, 3]]);
   assert.equal(l.werte.buecher, 3);
   assert.equal(l.werte.seiten, 800);
-  assert.equal(l.vergleich, '2 mehr als 2024');
+  assert.equal(l.vergleich, '2024 war es 1');       // 2026 läuft noch
+  assert.equal(lesejahr(b, 2026, new Date(2027, 0, 1)).vergleich, '2 mehr als 2024');
   assert.equal(l.seitenProBuch, 400);
   assert.equal(l.seitenProTag, 20);               // 800 Seiten bis 10. Februar (41. Tag)
   assert.deepEqual([l.laengstes.buch.titel, l.laengstes.seiten], ['A3', 500]);

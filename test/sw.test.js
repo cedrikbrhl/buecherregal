@@ -6,15 +6,17 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 test('aktivieren löscht nur alte eigene Caches', async () => {
+  const quelle = readFileSync(new URL('../site/sw.js', import.meta.url), 'utf8');
+  const aktuell = quelle.match(/NAME = '([^']+)'/)[1];
   const geloescht = [];
   const hoerer = {};
   let warten;
   const self = { addEventListener: (n, f) => { hoerer[n] = f; }, skipWaiting() {}, clients: { claim() {} } };
   const caches = {
-    keys: async () => ['regal-v0', 'regal-v1', 'regal-v2', 'regal-cover-v1', 'tt-v3', 'cover-v1'],
+    keys: async () => ['regal-v0', 'regal-v1', aktuell, 'regal-cover-v1', 'tt-v3', 'cover-v1'],
     delete: async (n) => { geloescht.push(n); return true; },
   };
-  vm.runInNewContext(readFileSync(new URL('../site/sw.js', import.meta.url), 'utf8'), { self, caches, location: { origin: 'x' } });
+  vm.runInNewContext(quelle, { self, caches, location: { origin: 'x' } });
   hoerer.activate({ waitUntil: (p) => { warten = p; } });
   await warten;
   assert.deepEqual(geloescht.sort(), ['regal-v0', 'regal-v1']);

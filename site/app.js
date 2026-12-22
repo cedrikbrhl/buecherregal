@@ -1,9 +1,9 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen } from './logic.js?v=2026-12-22c';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22c';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-22c';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen } from './logic.js?v=2026-12-22d';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22d';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-22d';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -240,7 +240,7 @@ function startSeite() {
       <div><div class="t2">${esc(b.titel)}</div><div class="a2">${esc(b.autor)}</div>${f.map((x) => `<div class="f2">${esc(x)}</div>`).join('')}
       <button type="button" class="klein-knopf" data-fertig="${esc(b.id)}">Fertig gelesen</button></div></div></section>`;
   }
-  const v = vergleichText(s.diesesJahr, s.vorjahr);
+  const v = vergleichText(s.diesesJahr, s.vorjahr, s.jahr === jetzt());
   html += `<section class="jahrkasten" data-ziel="lesejahr" role="button" tabindex="0"><div class="j">${s.jahr}<span class="mehr">Lesejahr ›</span></div><div class="zahlen"><div><b>${s.diesesJahr.buecher}</b><span>${s.diesesJahr.buecher === 1 ? 'Buch' : 'Bücher'}</span></div>
     <div><b>${zahlText(s.diesesJahr.seiten)}</b><span>Seiten</span></div></div>${v ? `<div class="v">${esc(v)}</div>` : ''}</section>`;
   const band = (titel, unter, liste, ziel) => (liste.length ? `<section><div class="reihe-kopf"><h2>${esc(titel)}</h2><button type="button" data-ziel="${ziel}">Alle</button></div>

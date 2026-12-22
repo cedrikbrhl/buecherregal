@@ -129,7 +129,7 @@ export function lesejahr(buecher, wunsch, heute = new Date()) {
     .slice(0, 8)
     .map(([name, anzahl]) => ({ name, anzahl, buecher: imJahr.filter((b) => autoren(b.autor).includes(name)) }));
   return {
-    fokus, jahre: voll, werte, vergleich: vergleichText(werte, vorher), imJahr,
+    fokus, jahre: voll, werte, vergleich: vergleichText(werte, vorher, fokus === jetzt), imJahr,
     seitenProBuch: mitSeiten.length ? Math.round(mitSeiten.reduce((s, x) => s + x.seiten, 0) / mitSeiten.length) : null,
     seitenProTag, laengstes, erstes: jahre[0].jahr === fokus,
     neu: imJahrAutoren.filter((a) => erstesJahr.get(a) === fokus).length, alle: imJahrAutoren.length,
@@ -157,9 +157,10 @@ export function startUeberblick(stand, anzahl = 6) {
   };
 }
 
-/** „3 mehr als 2025“, „So viele wie 2025“; null ohne Vorjahr. */
-export function vergleichText(w, v) {
+/** „3 mehr als 2025“, „So viele wie 2025“; im laufenden Jahr nur „2025 waren es 38“, weil es noch nicht fertig ist. null ohne Vorjahr. */
+export function vergleichText(w, v, laufend = false) {
   if (!v) return null;
+  if (laufend) return `${v.jahr} ${v.buecher === 1 ? 'war' : 'waren'} es ${v.buecher}`;
   const d = w.buecher - v.buecher;
   return d === 0 ? `So viele wie ${v.jahr}` : `${Math.abs(d)} ${d > 0 ? 'mehr' : 'weniger'} als ${v.jahr}`;
 }
