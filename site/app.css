@@ -133,6 +133,7 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 /* Konto-Kreis oben rechts (22.12.2026) */
 .rund.konto { position: relative; background: color-mix(in srgb, var(--akzent) 16%, var(--karte)); }
 .rund.konto.warn { color: var(--akzent); }
+.rund.konto[aria-current] { background: var(--akzent); color: var(--akzent-text); }
 .rund.konto.warn::after { content: ""; position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--kaufen); box-shadow: 0 0 0 2px var(--papier); }
 .kuerzel { font: 600 17px/1 var(--serif); letter-spacing: .02em; }
 .kuerzel-feld { all: unset; width: 4em; text-align: right; color: var(--akzent); font: inherit; text-transform: uppercase; }

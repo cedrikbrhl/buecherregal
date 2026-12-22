@@ -370,7 +370,9 @@ function zeichnen() {
   document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
   $('#titel').textContent = namen[tab];
   $('#suche').style.display = tab === 'neu' || tab === 'verbinden' || tab === 'lesejahr' ? 'none' : '';
-  $('#zumVerbinden').style.visibility = tab === 'start' ? '' : 'hidden';
+  // Kreis oben rechts auf allen Seiten außer „Hinzufügen“ (Cedrik, 22.12.2026).
+  $('#zumVerbinden').style.visibility = tab === 'neu' ? 'hidden' : '';
+  $('#zumVerbinden').toggleAttribute('aria-current', tab === 'verbinden');
   document.querySelector('nav').style.display = token ? '' : 'none';
   const main = $('#inhalt');
   zustandZeigen();
