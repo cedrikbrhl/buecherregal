@@ -336,3 +336,7 @@ export function fertigAktionen(b, jahr) {
   const fertig = { id: b.id, aktion: 'lesend', an: false };
   return (b.jahrGelesen ?? null) === jahr ? [fertig] : [{ id: b.id, aktion: 'jahr', jahr }, fertig];
 }
+
+/** Eigene Änderungen, die jetzt hochgeladen werden dürfen. `bis`: so lange lässt sich eine noch zurücknehmen (24.12.2026).
+    Liegt `bis` weit in der Zukunft, wurde die Uhr verstellt: dann nicht ewig warten. */
+export const faellig = (offen, jetzt) => offen.filter((x) => !(x.bis > jetzt && x.bis - jetzt < 60000));

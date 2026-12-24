@@ -68,13 +68,14 @@ nav button[aria-current="page"] { color: var(--akzent); background: var(--aus); 
 #verbindung button { all: unset; margin-top: 6px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 @media (prefers-color-scheme: dark) { #verbindung { background: #3a2420; color: #f3c4b8; } }
 
-#schleier { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 20; }
+#schleier { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .46s cubic-bezier(.24,.23,.16,1); z-index: 20; }
 #schleier.auf { opacity: 1; pointer-events: auto; }
 #blatt { position: fixed; left: 0; right: 0; bottom: 0; top: calc(env(safe-area-inset-top) + 18px); z-index: 21; display: flex; flex-direction: column;
   background: var(--papier); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.2);
-  transform: translateY(105%); transition: transform .32s cubic-bezier(.2,.8,.2,1); visibility: hidden; }
-#blatt.auf { transform: none; visibility: visible; }
-.blatt-kopf { position: relative; display: flex; justify-content: flex-end; padding: 10px 12px 2px; }
+  visibility: hidden; will-change: transform; }
+/* Auf- und Zugleiten macht blatt.js; .geht: schon zu, das Bild gleitet nur noch hinaus. */
+#blatt:is(.auf, .geht) { visibility: visible; } #blatt.geht { pointer-events: none; }
+.blatt-kopf { position: relative; touch-action: none; display: flex; justify-content: flex-end; padding: 10px 12px 2px; }
 .blatt-kopf::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--aus); }
 .fertig { all: unset; color: var(--akzent); font-weight: 600; padding: 6px 8px; cursor: pointer; }
 .blatt-inhalt { flex: 1; overflow: auto; padding: 0 20px calc(env(safe-area-inset-bottom) + 32px); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
@@ -122,6 +123,8 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 
 #hinweis { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 78px); transform: translate(-50%, 12px); z-index: 30; max-width: calc(100% - 40px);
   background: rgba(30,30,30,.9); color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; }
+#hinweis.mit-knopf { display: flex; width: max-content; align-items: center; gap: 4px; padding-block: 0; padding-right: 4px; } #hinweis.mit-knopf.zeigen { pointer-events: auto; }
+#hinweis button { all: unset; padding: 0 14px; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 #hinweis.zeigen { opacity: 1; transform: translate(-50%, 0); }
 @media (min-width: 700px) { .raster { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } #blatt { left: 50%; width: 640px; margin-left: -320px; } }
 

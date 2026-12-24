@@ -1,9 +1,10 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen } from './logic.js?v=2026-12-22d';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-22d';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-22d';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen, faellig } from './logic.js?v=2026-12-24a';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24a';
+import { vonUnten } from './blatt.js?v=2026-12-24a';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-24a';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -112,12 +113,13 @@ async function laden() {
   neuBerechnen();
   // Das Formular unter „Hinzufügen“ nicht neu zeichnen, sonst geht beim Tippen die Tastatur zu.
   if (tab !== 'neu') zeichnen(); else zustandZeigen();
-  if (blatt && document.activeElement?.id !== 'notiz') blattZeichnen();
+  blattAuffrischen();
 }
 
 async function hochladen(s = sync()) {
-  const mit = [...offen];
-  const q = await s.senden(mit);
+  const mit = faellig(offen, Date.now());
+  if (!mit.length) return;
+  const q = await s.senden(mit.map(({ bis, ...x }) => x));
   const ids = new Set(mit.map((x) => x.id));
   offen = offen.filter((x) => !ids.has(x.id)); merke('offen', offen);
   if (laedt) inzwischen.push(...mit);
@@ -130,6 +132,9 @@ function einreihen(eintrag, text, blattNeu = true) {
   merke('offen', offen);
   neuBerechnen(); zeichnen(); if (blatt && blattNeu) blattZeichnen();
   if (text) hinweis(text);
+  hochladenLeise();
+}
+function hochladenLeise() {
   hochladen().then(() => { fehler = null; }).catch((e) => { fehler = { kind: e.kind ?? 'other', text: e.message }; }).finally(() => { neuBerechnen(); zustandZeigen(); });
 }
 const aendern = (aktion, text) => einreihen({ aktion }, text);
@@ -157,12 +162,35 @@ function kreisZeigen() {
   knopf.setAttribute('aria-label', fehler && fehler.kind !== 'leer' ? 'Verbindung, Abgleich gestört' : 'Verbindung');
 }
 
-function hinweis(text) {
+function hinweis(text, zurueck = null) {
   const h = $('#hinweis');
   h.textContent = text;
+  if (zurueck) {
+    const k = document.createElement('button');
+    k.type = 'button'; k.textContent = 'Rückgängig';
+    k.addEventListener('click', () => { h.classList.remove('zeigen'); zurueck(); }, { once: true });
+    h.append(k);
+  }
+  h.classList.toggle('mit-knopf', !!zurueck);
   h.classList.add('zeigen');
   clearTimeout(hinweis.t);
-  hinweis.t = setTimeout(() => h.classList.remove('zeigen'), 2400);
+  hinweis.t = setTimeout(() => h.classList.remove('zeigen'), zurueck ? BEDENK_MS - 1000 : 2400);
+}
+
+// Statt einer Rückfrage: sofort weg, aber erst nach BEDENK_MS hochgeladen. So lange nimmt „Rückgängig“ es spurlos zurück (24.12.2026).
+// Schließt man die App vorher, geht die Änderung beim nächsten Öffnen hoch.
+const BEDENK_MS = 7000;
+function ablehnen(buchId) {
+  const id = crypto.randomUUID();
+  schliessen();
+  offen.push({ id, zeit: new Date().toISOString(), aktion: { id: buchId, aktion: 'ablehnen' }, bis: Date.now() + BEDENK_MS });
+  merke('offen', offen);
+  neuBerechnen(); zeichnen();
+  setTimeout(() => { if (offen.some((x) => x.id === id)) hochladenLeise(); }, BEDENK_MS + 50);
+  hinweis('Vorschlag ausgeblendet', () => {
+    offen = offen.filter((x) => x.id !== id); merke('offen', offen);
+    neuBerechnen(); zeichnen();
+  });
 }
 
 function finde(id) {
@@ -456,19 +484,31 @@ async function suchen() {
   neu.laeuft = false; zeichnen();
 }
 
-// Blatt (Detailansicht von unten)
+// Blatt (Detailansicht von unten). Geht weich auf und zu und lässt sich überall herunterziehen; gerollter Inhalt rollt zuerst nach oben (24.12.2026).
+const fenster = vonUnten($('#blatt'), { griff: '.blatt-kopf', schliesse: () => schliessen(), losgelassen: () => { if (blattWartet) setTimeout(blattAuffrischen, 300); } });
+let blattWartet = false;
+/** Nach einem Abgleich. Nicht, solange der Finger darauf liegt oder die Notiz geschrieben wird. */
+function blattAuffrischen() {
+  blattWartet = !!blatt && fenster.amFinger();
+  if (blatt && !blattWartet && document.activeElement?.id !== 'notiz') blattZeichnen();
+}
 function oeffnen(neuesBlatt) {
   blatt = neuesBlatt; gelesenWahl = false;
   blattZeichnen();
-  $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf');
+  $('#blatt').classList.remove('geht'); $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf');
   $('#blattInhalt').scrollTop = 0;
+  fenster.auf();
   document.documentElement.style.overflow = 'hidden';
 }
 function schliessen() {
+  if (!blatt) return;
   const notiz = $('#notiz');
   if (notiz) notizSichern(notiz);
   blatt = null;
-  $('#blatt').classList.remove('auf'); $('#schleier').classList.remove('auf');
+  if ($('#blatt').contains(document.activeElement)) document.activeElement.blur(); // sonst bleibt die Tastatur stehen
+  // Die Seite dahinter ist sofort bedienbar, nur das Bild gleitet noch hinaus.
+  $('#blatt').classList.add('geht'); $('#blatt').classList.remove('auf'); $('#schleier').classList.remove('auf');
+  fenster.zu(() => $('#blatt').classList.remove('geht'));
   document.documentElement.style.overflow = '';
 }
 
@@ -698,7 +738,7 @@ $('#blattInhalt').addEventListener('click', (e) => {
       aendern({ id, aktion: 'annehmen', text: 'gelesen', jahr: v ? +v : null }, 'Als gelesen eingetragen');
       break;
     }
-    case 'ablehnen': if (confirm('Diesen Vorschlag ausblenden? Er kommt nicht wieder.')) { schliessen(); aendern({ id, aktion: 'ablehnen' }, 'Vorschlag ausgeblendet'); } break;
+    case 'ablehnen': ablehnen(id); break;
     case 'zurLeseliste': aendern({ id, aktion: 'status', text: 'leseliste' }, 'Auf die Leseliste verschoben'); break;
     case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt() }, 'Als gelesen eingetragen'); break;
   }
