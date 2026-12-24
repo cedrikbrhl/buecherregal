@@ -1,8 +1,8 @@
 // Bücherregal: Seite auch ohne Netz öffnen. Immer zuerst das Netz, sonst die gespeicherte Fassung.
 // Module mit genau der Adresse, unter der app.js und sync.js sie laden (22.12.2026). Neue Versionsnummer: hier mitändern
 // und NAME hochzählen; test/sw.test.js prüft das.
-const NAME = 'regal-v5';
-const SCHALE = ['./', 'index.html', 'app.css', 'app.js', 'logic.js?v=2026-12-24b', 'sync.js?v=2026-12-24b', 'suche.js?v=2026-12-24b', 'blatt.js?v=2026-12-24b', 'gesten.js?v=2026-12-24b', 'manifest.webmanifest', 'symbol.png'];
+const NAME = 'regal-v6';
+const SCHALE = ['./', 'index.html', 'app.css', 'app.js', 'logic.js?v=2026-12-24c', 'sync.js?v=2026-12-24c', 'suche.js?v=2026-12-24c', 'blatt.js?v=2026-12-24c', 'gesten.js?v=2026-12-24c', 'manifest.webmanifest', 'symbol.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(NAME).then((c) => c.addAll(SCHALE.map((u) => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

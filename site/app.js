@@ -1,11 +1,11 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-24b';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24b';
-import { vonUnten } from './blatt.js?v=2026-12-24b';
-import { gedruecktHalten, wischbar, gleitend, amWerk } from './gesten.js?v=2026-12-24b';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-24b';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-24c';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24c';
+import { vonUnten } from './blatt.js?v=2026-12-24c';
+import { gedruecktHalten, wischbar, gleitend, amWerk } from './gesten.js?v=2026-12-24c';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-24c';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -45,6 +45,8 @@ let filter = null;                         // { art: 'genre' | 'autor' | 'liebli
 let filterTeil = 'alle';                   // alle | gelesen | leseliste
 let alleAutoren = false;
 let blatt = null;
+const stellen = {};                        // Bereich → Rollstelle
+const herkunft = { lesejahr: 'start', verbinden: 'start' }; // Unterseite → wohin der Zurück-Pfeil führt
 let gelesenWahl = false;
 let lesejahrWahl = null;                   // im Lesejahr gewähltes Jahr; null = das neueste
 let neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
@@ -73,6 +75,15 @@ const genre = (b) => (b.genre ? String(b.genre).split(/[,;]/)[0].trim() : '');
   oben.innerHTML = '<span></span>';
   oben.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   document.body.prepend(oben);
+  // Zurück aus „Lesejahr“ und „Verbindung“: neben dem großen Titel und in der schmalen Zeile (24.12.2026).
+  for (const ort of [document.querySelector('.kopfzeile'), oben]) {
+    const k = document.createElement('button');
+    k.type = 'button'; k.className = 'rund zurueck'; k.hidden = true;
+    k.setAttribute('aria-label', 'Zurück'); if (ort === oben) k.tabIndex = -1;
+    k.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5.5M11.5 6l-6 6 6 6"/></svg>';
+    k.addEventListener('click', (e) => { e.stopPropagation(); zurueck(); });
+    ort.prepend(k);
+  }
 }
 
 /** Was die App zeigt: Stand vom Mac plus alle noch nicht übernommenen Änderungen. */
@@ -192,15 +203,39 @@ function hinweis(text, zurueck = null) {
 
 // Statt einer Rückfrage: sofort weg, aber erst nach BEDENK_MS hochgeladen. So lange nimmt „Rückgängig“ es spurlos zurück (24.12.2026).
 // Schließt man die App vorher, geht die Änderung beim nächsten Öffnen hoch.
-const BEDENK_MS = 7000;
-function mitRueckweg(aktionen, text) {
+const BEDENK_MS = 7000, FRAGE_MS = 55000; // FRAGE_MS: solange nach den Sternen gefragt wird; unter der Grenze in faellig()
+const setzeOffen = (liste) => { offen = liste; merke('offen', offen); neuBerechnen(); gleitend($('#inhalt'), zeichnen); };
+const nachFrist = (ms) => setTimeout(() => { if (faellig(offen, Date.now()).length) hochladenLeise(); }, ms + 50);
+/** Trägt Änderungen ein und hält sie `ms` zurück. Liefert ihre Kennungen. */
+function vormerken(aktionen, ms) {
   const jetztMs = Date.now();
-  const neue = eintraege(aktionen.map((aktion) => ({ aktion, bis: jetztMs + BEDENK_MS })), jetztMs, () => crypto.randomUUID());
-  const ids = new Set(neue.map((x) => x.id));
-  const setze = (liste) => { offen = liste; merke('offen', offen); neuBerechnen(); gleitend($('#inhalt'), zeichnen); };
-  setze([...offen, ...neue]);
-  setTimeout(() => { if (offen.some((x) => ids.has(x.id))) hochladenLeise(); }, BEDENK_MS + 50);
-  hinweis(text, () => setze(offen.filter((x) => !ids.has(x.id))));
+  const neue = eintraege(aktionen.map((aktion) => ({ aktion, bis: jetztMs + ms })), jetztMs, () => crypto.randomUUID());
+  setzeOffen([...offen, ...neue]);
+  nachFrist(ms);
+  return neue.map((x) => x.id);
+}
+/** Hinweis mit „Rückgängig“ für vorgemerkte Änderungen; ab jetzt läuft die Bedenkzeit. Was schon hochgeladen wird, lässt sich nicht mehr zurücknehmen. */
+function anbieten(kennungen, text) {
+  const jetztMs = Date.now();
+  const ids = new Set(offen.filter((x) => kennungen.includes(x.id) && x.bis > jetztMs).map((x) => x.id));
+  if (!ids.size) { hinweis(text); return; }
+  offen = offen.map((x) => (ids.has(x.id) ? { ...x, bis: jetztMs + BEDENK_MS } : x)); merke('offen', offen);
+  nachFrist(BEDENK_MS);
+  hinweis(text, () => { setzeOffen(offen.filter((x) => !ids.has(x.id))); blattAuffrischen(); });
+}
+function mitRueckweg(aktionen, text) {
+  const ids = vormerken(aktionen, BEDENK_MS);
+  if (blatt) blattZeichnen();
+  anbieten(ids, text);
+}
+const sternText = (n) => (!n ? 'Bewertung entfernt' : n === 1 ? '1 Stern' : `${n} Sterne`);
+
+/** „Fertig gelesen“: gleich nach den Sternen fragen, außer das Buch hat schon welche. „Rückgängig“ kommt danach und nimmt beides zurück. */
+function fertigLesen(f) {
+  const p = menuePunkte(f, jetzt()).find((x) => x.name === 'fertig');
+  if (!p) return;
+  if (f.b.bewertung) { mitRueckweg(p.aktionen, p.meldung); return; }
+  oeffnen({ art: 'sterne', id: f.b.id, ids: vormerken(p.aktionen, FRAGE_MS), meldung: p.meldung });
 }
 
 function finde(id) {
@@ -440,8 +475,10 @@ function kopfStand() {
 }
 
 function zeichnen() {
-  document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
-  $('#titel').textContent = namen[tab]; $('#oben').firstChild.textContent = namen[tab];
+  const markiert = tab === 'lesejahr' ? 'start' : tab; // das Lesejahr gehört zur Startseite
+  document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === markiert && k.setAttribute('aria-current', 'page')));
+  document.querySelectorAll('.zurueck').forEach((k) => { k.hidden = !token || !(tab in herkunft); });
+  $('#titel').textContent = namen[tab]; $('#oben span').textContent = namen[tab];
   $('#suche').style.display = tab === 'neu' || tab === 'verbinden' || tab === 'lesejahr' ? 'none' : '';
   // Kreis oben rechts auf allen Seiten außer „Hinzufügen“ (Cedrik, 22.12.2026).
   $('#zumVerbinden').style.visibility = tab === 'neu' ? 'hidden' : '';
@@ -534,6 +571,8 @@ function blattAuffrischen() {
 }
 function oeffnen(neuesBlatt, mitJahr = false) {
   blatt = neuesBlatt; gelesenWahl = mitJahr;
+  $('#blatt').classList.toggle('kompakt', blatt.art === 'sterne');
+  $('#zu').textContent = blatt.art === 'sterne' ? 'Später' : 'Fertig';
   blattZeichnen();
   $('#blatt').classList.remove('geht'); $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf');
   $('#blattInhalt').scrollTop = 0;
@@ -544,12 +583,14 @@ function schliessen() {
   if (!blatt) return;
   const notiz = $('#notiz');
   if (notiz) notizSichern(notiz);
+  const frage = blatt.art === 'sterne' ? blatt : null;
   blatt = null;
   if ($('#blatt').contains(document.activeElement)) document.activeElement.blur(); // sonst bleibt die Tastatur stehen
   // Die Seite dahinter ist sofort bedienbar, nur das Bild gleitet noch hinaus.
   $('#blatt').classList.add('geht'); $('#blatt').classList.remove('auf'); $('#schleier').classList.remove('auf');
   fenster.zu(() => $('#blatt').classList.remove('geht'));
   document.documentElement.style.overflow = '';
+  if (frage) anbieten(frage.ids, frage.meldung);
 }
 
 function jahrOptionen(gewaehlt) {
@@ -565,6 +606,7 @@ function blattZeichnen() {
   const f = finde(blatt.id);
   if (!f) { schliessen(); return; }
   const b = f.b;
+  if (blatt.art === 'sterne') { ziel.innerHTML = sterneBlatt(b); coverFuellen(ziel); return; }
   const fakten = [b.genre, b.seiten, [b.verlag, b.erschienen].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   let html = `<div class="kopfbuch">${huelle(b)}<div><h2 class="titel">${esc(b.titel)}</h2>
     ${b.untertitel ? `<p class="unter">${esc(b.untertitel)}</p>` : ''}<p class="autor">${esc(b.autor)}</p>
@@ -582,7 +624,7 @@ function blattZeichnen() {
     }
   } else if (b.status === 'gelesen') {
     if (!b.liestGerade) {
-      html += `<div class="gruppe"><div class="sternwahl">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-stern="${n}" class="${(b.bewertung || 0) >= n ? 'an' : ''}" aria-label="${n} Sterne">★</button>`).join('')}</div>
+      html += `<div class="gruppe">${sternwahl(b.bewertung)}
         <div class="sternhinweis">${b.bewertung ? '' : 'Noch nicht bewertet'}</div></div>`;
     }
     html += `<div class="gruppe"><label class="zeile"><span>Lese ich gerade</span><input type="checkbox" class="schalter" data-act="lesend"${b.liestGerade ? ' checked' : ''}></label>
@@ -598,6 +640,9 @@ function blattZeichnen() {
   ziel.innerHTML = html;
   coverFuellen(ziel);
 }
+
+const sternwahl = (n) => `<div class="sternwahl">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-stern="${i}" class="${(n || 0) >= i ? 'an' : ''}" aria-label="${i === 1 ? '1 Stern' : `${i} Sterne`}">★</button>`).join('')}</div>`;
+const sterneBlatt = (b) => `<div class="frage">${huelle(b)}<h2>Wie hat dir das Buch gefallen?</h2><p>${esc(b.titel)}</p>${sternwahl(b.bewertung)}</div>`;
 
 function neuBlatt() {
   const t = neu.treffer;
@@ -644,11 +689,22 @@ function notizSichern(feld) {
   einreihen({ aktion: { id: f.b.id, aktion: 'notiz', text } }, 'Notiz gesichert', false);
 }
 
-function wechseln(ziel) {
+// Jeder Bereich merkt sich, wie weit gerollt war; über die Leiste und den Zurück-Pfeil geht es dort weiter (24.12.2026).
+// Unterseiten merken sich außerdem, woher man kam.
+function wechseln(ziel, stelle = 0) {
+  if (ziel !== tab) {
+    stellen[tab] = stoebernOffen ? 0 : window.scrollY;
+    if (ziel in herkunft) herkunft[ziel] = tab;
+  }
   tab = ziel; if (ziel !== 'verbinden') localStorage.setItem('br-tab', tab);
   suche = ''; $('#suche').value = '';
   stoebernOffen = false; filter = null; filterTeil = 'alle';
-  zeichnen(); window.scrollTo(0, 0);
+  zeichnen(); window.scrollTo(0, stelle);
+}
+function zurueck() {
+  const ziel = herkunft[tab], woher = herkunft[ziel];
+  wechseln(ziel, stellen[ziel]);
+  if (ziel in herkunft) herkunft[ziel] = woher; // der Rückweg ist kein neuer Hinweg
 }
 
 if ('ResizeObserver' in globalThis) new ResizeObserver(kopfMasse).observe($('#kopf'));
@@ -658,7 +714,7 @@ document.querySelector('nav').addEventListener('click', (e) => {
   const k = e.target.closest('button[data-tab]');
   if (!k) return;
   if (k.dataset.tab === tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  wechseln(k.dataset.tab);
+  wechseln(k.dataset.tab, stellen[k.dataset.tab]);
 });
 $('#zumVerbinden').addEventListener('click', () => wechseln('verbinden'));
 $('#suche').addEventListener('input', (e) => { suche = e.target.value; zeichnen(); });
@@ -685,9 +741,10 @@ gedruecktHalten($('#inhalt'), '.karte[data-id], .vzeile[data-id]', {
     if (!f) return;
     if (wert.startsWith('stern-')) {
       const n = +wert.slice(6), zahl = f.b.bewertung === n ? 0 : n;
-      mitRueckweg([{ id: f.b.id, aktion: 'bewerten', zahl }], !zahl ? 'Bewertung entfernt' : zahl === 1 ? '1 Stern' : `${zahl} Sterne`);
+      mitRueckweg([{ id: f.b.id, aktion: 'bewerten', zahl }], sternText(zahl));
       return;
     }
+    if (wert === 'fertig') { fertigLesen(f); return; }
     if (wert === 'schon') { oeffnen({ art: 'buch', id: f.b.id }, true); return; }
     const p = menuePunkte(f, jetzt()).find((x) => x.name === wert);
     if (p) mitRueckweg(p.aktionen, p.meldung);
@@ -705,10 +762,8 @@ wischbar($('#inhalt'), {
 $('#inhalt').addEventListener('click', (e) => {
   const fertig = e.target.closest('[data-fertig]');
   if (fertig) {
-    const b = finde(fertig.dataset.fertig)?.b;
-    if (!b) return;
-    const liste = fertigAktionen(b, jetzt());
-    einreihen(liste.map((aktion) => ({ aktion })), liste.length > 1 ? `Fertig gelesen, zählt zu ${jetzt()}` : 'Fertig gelesen');
+    const f = finde(fertig.dataset.fertig);
+    if (f) fertigLesen(f);
     return;
   }
   const lj = e.target.closest('[data-lj]');
@@ -793,22 +848,33 @@ $('#blattInhalt').addEventListener('click', (e) => {
   const st = e.target.closest('[data-stern]');
   if (st) {
     const f = finde(id), n = +st.dataset.stern;
-    aendern({ id, aktion: 'bewerten', zahl: f && f.b.bewertung === n ? 0 : n });
+    if (blatt.art === 'sterne') {
+      if (blatt.gewaehlt) return;
+      const frage = blatt;
+      frage.gewaehlt = true;
+      frage.ids.push(...vormerken([{ id, aktion: 'bewerten', zahl: n }], FRAGE_MS));
+      frage.meldung = `Fertig gelesen, ${sternText(n)}`;
+      blattZeichnen();
+      setTimeout(() => { if (blatt === frage) schliessen(); }, 450); // die Sterne kurz leuchten lassen
+      return;
+    }
+    const zahl = f && f.b.bewertung === n ? 0 : n;
+    mitRueckweg([{ id, aktion: 'bewerten', zahl }], sternText(zahl));
     return;
   }
   const k = e.target.closest('button[data-act]');
   if (!k) return;
   switch (k.dataset.act) {
-    case 'annehmen': aendern({ id, aktion: 'annehmen', text: 'leseliste' }, 'Auf die Leseliste gelegt'); break;
+    case 'annehmen': mitRueckweg([{ id, aktion: 'annehmen', text: 'leseliste' }], 'Auf die Leseliste gelegt'); break;
     case 'gelesenWahl': gelesenWahl = true; blattZeichnen(); break;
     case 'annehmenGelesen': {
       const v = $('#vorschlagJahr').value;
-      aendern({ id, aktion: 'annehmen', text: 'gelesen', jahr: v ? +v : null }, 'Als gelesen eingetragen');
+      mitRueckweg([{ id, aktion: 'annehmen', text: 'gelesen', jahr: v ? +v : null }], 'Als gelesen eingetragen');
       break;
     }
     case 'ablehnen': schliessen(); mitRueckweg([{ id, aktion: 'ablehnen' }], 'Vorschlag ausgeblendet'); break;
-    case 'zurLeseliste': aendern({ id, aktion: 'status', text: 'leseliste' }, 'Auf die Leseliste verschoben'); break;
-    case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt() }, 'Als gelesen eingetragen'); break;
+    case 'zurLeseliste': mitRueckweg([{ id, aktion: 'status', text: 'leseliste' }], 'Auf die Leseliste verschoben'); break;
+    case 'gelesen': mitRueckweg([{ id, aktion: 'status', text: 'gelesen', jahr: jetzt() }], 'Als gelesen eingetragen'); break;
   }
 });
 $('#blattInhalt').addEventListener('change', (e) => {

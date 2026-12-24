@@ -45,3 +45,10 @@ test('„Lese ich gerade“ von der Leseliste: erst verschieben, dann markieren,
     assert.equal(b.liestGerade, true); assert.equal(b.jahrGelesen, 2026);
   }
 });
+
+test('Menü „Fertig gelesen“ sagt dazu, wenn das Buch in ein anderes Jahr rückt (24.12.2026)', () => {
+  const punkt = (jahrGelesen) => menuePunkte({ art: 'buch', b: { id: 'a', status: 'gelesen', liestGerade: true, jahrGelesen } }, 2026).find((p) => p.name === 'fertig');
+  assert.equal(punkt(2026).meldung, 'Fertig gelesen');
+  assert.equal(punkt(2025).meldung, 'Fertig gelesen, zählt zu 2026');
+  assert.equal(punkt(2025).aktionen.length, 2);
+});

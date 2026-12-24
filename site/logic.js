@@ -351,9 +351,11 @@ export function menuePunkte({ b, art }, jahr) {
     { name: 'weg', text: 'Kein Interesse', bild: 'kreuz', rot: true, meldung: 'Vorschlag ausgeblendet', aktionen: [{ id, aktion: 'ablehnen' }] },
   ];
   const verschieben = { ...zurListe, aktionen: [{ id, aktion: 'status', text: 'leseliste' }] };
-  if (b.status === 'gelesen') return b.liestGerade
-    ? [{ name: 'fertig', text: 'Fertig gelesen', bild: 'haken', meldung: 'Fertig gelesen', aktionen: fertigAktionen(b, jahr) }, verschieben]
-    : [verschieben];
+  if (b.status === 'gelesen') {
+    if (!b.liestGerade) return [verschieben];
+    const aktionen = fertigAktionen(b, jahr);
+    return [{ name: 'fertig', text: 'Fertig gelesen', bild: 'haken', meldung: aktionen.length > 1 ? `Fertig gelesen, zählt zu ${jahr}` : 'Fertig gelesen', aktionen }, verschieben];
+  }
   return [
     { name: 'lesend', text: 'Lese ich gerade', bild: 'buch', meldung: 'Viel Spaß beim Lesen', aktionen: [{ id, aktion: 'status', text: 'gelesen', jahr }, { id, aktion: 'lesend', an: true }] },
     { name: 'gelesen', text: 'Als gelesen eintragen', bild: 'haken', meldung: 'Als gelesen eingetragen', aktionen: [{ id, aktion: 'status', text: 'gelesen', jahr }] },

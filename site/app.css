@@ -41,8 +41,9 @@ main { overflow-x: clip; padding: 0 0 calc(env(safe-area-inset-bottom) + 96px); 
 nav { --rand: calc(6px + env(safe-area-inset-bottom) * .45); position: fixed; bottom: var(--rand); left: max(12px, var(--rand)); right: max(12px, var(--rand)); z-index: 10;
   display: flex; max-width: 480px; margin: 0 auto; padding: 4px; border: .5px solid var(--linie); border-radius: 999px; box-shadow: 0 6px 28px rgba(0,0,0,.14);
   background: color-mix(in srgb, var(--papier) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
-nav button { flex: 1; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0; border: 0; border-radius: 999px;
-  background: none; color: var(--text); font-size: 11px; line-height: 1.1; font-weight: 600; cursor: pointer; transition: background .25s, color .25s; }
+/* Breite nach dem Wort: Sonst schneiden die runden Enden der aktiven Fläche „Vorschläge“ und „Hinzufügen“ an. */
+nav button { flex: 1 1 auto; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 0 3px; border: 0; border-radius: 999px;
+  background: none; color: var(--text); font-size: 10.5px; line-height: 1.1; font-weight: 600; cursor: pointer; transition: background .25s, color .25s; }
 nav svg { width: 24px; height: 24px; transition: transform .15s; } nav svg * { stroke-width: 1.9; }
 nav button:active svg { transform: scale(.9); }
 nav button[aria-current="page"] { color: var(--akzent); background: var(--aus); }
@@ -61,7 +62,8 @@ nav button[aria-current="page"] { color: var(--akzent); background: var(--aus); 
   font: 600 11px/20px system-ui; text-align: center; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); z-index: 1; }
 .marke { position: absolute; left: 6px; bottom: 6px; z-index: 1; font: 600 10px/1 system-ui; color: #fff; padding: 4px 6px; border-radius: 4px; background: var(--kaufen); }
 .marke.lesen { background: var(--lesen); }
-.t { margin-top: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; }
+.t { margin-top: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word;
+  -webkit-hyphens: auto; hyphens: auto; -webkit-hyphenate-limit-before: 3; -webkit-hyphenate-limit-after: 3; hyphenate-limit-chars: 7 3 3; }
 .a { font-size: 11.5px; color: var(--leise); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 .sterne { color: var(--gold); font-size: 11px; letter-spacing: 1px; margin-top: 2px; }
 .leer { padding: 40px 24px; text-align: center; color: var(--leise); }
@@ -277,6 +279,19 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .teile { display: flex; gap: 6px; padding: 0 16px 14px; }
 .teile button { all: unset; background: var(--karte); box-shadow: var(--schatten); border-radius: 999px; padding: 5px 12px; font-size: 14px; cursor: pointer; }
 .teile button[aria-pressed="true"] { background: var(--akzent); color: var(--akzent-text); }
+
+/* Zurück-Pfeil in „Lesejahr“ und „Verbindung“, kleines Blatt mit der Frage nach den Sternen (24.12.2026) */
+.kopfzeile h1 { flex: 1; min-width: 0; }
+.zurueck[hidden] { display: none; }
+#oben .zurueck { position: absolute; left: 16px; bottom: 5px; margin: 0; opacity: 0; transition: opacity .22s; }
+#oben.zeigen .zurueck { opacity: 1; }
+#blatt.kompakt { top: auto; }
+.frage { text-align: center; padding: 0 0 4px; }
+.frage .huelle { width: 92px; margin: 0 auto 18px; }
+.frage h2 { font: 700 22px/1.2 var(--serif); margin: 0; text-wrap: balance; }
+.frage p { margin: 6px 0 0; color: var(--leise); font-size: 15px; }
+.frage .sternwahl { gap: 6px; padding: 16px 0 0; } .frage .sternwahl button { font-size: 42px; min-width: 44px; padding: 2px 3px; transition: color .15s, scale .2s; }
+.frage .sternwahl button:active { scale: .88; }
 
 /* Gedrückt halten und wischen, siehe gesten.js (24.12.2026) */
 .karte, .vzeile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

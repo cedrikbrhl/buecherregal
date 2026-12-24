@@ -1,5 +1,5 @@
 // Gesten wie in iOS-Apps (24.12.2026): Buch gedrückt halten öffnet ein Menü, Vorschläge lassen sich zur Seite wischen.
-import { tempo } from './blatt.js?v=2026-12-24b';
+import { tempo } from './blatt.js?v=2026-12-24c';
 
 const KURVE = 'cubic-bezier(.24, .23, .16, 1)', HALTE_MS = 420, ZITTERN = 8, RAND = 12, FUGE = 10;
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
