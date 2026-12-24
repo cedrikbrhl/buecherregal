@@ -340,3 +340,27 @@ export function fertigAktionen(b, jahr) {
 /** Eigene Änderungen, die jetzt hochgeladen werden dürfen. `bis`: so lange lässt sich eine noch zurücknehmen (24.12.2026).
     Liegt `bis` weit in der Zukunft, wurde die Uhr verstellt: dann nicht ewig warten. */
 export const faellig = (offen, jetzt) => offen.filter((x) => !(x.bis > jetzt && x.bis - jetzt < 60000));
+
+/** Menü beim Gedrückthalten eines Buches (24.12.2026). `f`: { b, art } wie aus finde(). `aktionen` gehen zusammen hoch, `meldung` steht im Hinweis mit „Rückgängig“. */
+export function menuePunkte({ b, art }, jahr) {
+  const id = b.id;
+  const zurListe = { name: 'liste', text: 'Auf die Leseliste', bild: 'lesezeichen', meldung: 'Auf die Leseliste gelegt' };
+  if (art === 'vorschlag') return [
+    { ...zurListe, aktionen: [{ id, aktion: 'annehmen', text: 'leseliste' }] },
+    { name: 'schon', text: 'Schon gelesen …', bild: 'haken' }, // öffnet die Buchdetails mit der Frage nach dem Jahr
+    { name: 'weg', text: 'Kein Interesse', bild: 'kreuz', rot: true, meldung: 'Vorschlag ausgeblendet', aktionen: [{ id, aktion: 'ablehnen' }] },
+  ];
+  const verschieben = { ...zurListe, aktionen: [{ id, aktion: 'status', text: 'leseliste' }] };
+  if (b.status === 'gelesen') return b.liestGerade
+    ? [{ name: 'fertig', text: 'Fertig gelesen', bild: 'haken', meldung: 'Fertig gelesen', aktionen: fertigAktionen(b, jahr) }, verschieben]
+    : [verschieben];
+  return [
+    { name: 'lesend', text: 'Lese ich gerade', bild: 'buch', meldung: 'Viel Spaß beim Lesen', aktionen: [{ id, aktion: 'status', text: 'gelesen', jahr }, { id, aktion: 'lesend', an: true }] },
+    { name: 'gelesen', text: 'Als gelesen eintragen', bild: 'haken', meldung: 'Als gelesen eingetragen', aktionen: [{ id, aktion: 'status', text: 'gelesen', jahr }] },
+    b.nochKaufen ? { name: 'gekauft', text: 'Schon gekauft', bild: 'tasche', meldung: 'Als gekauft markiert', aktionen: [{ id, aktion: 'kaufen', an: false }] }
+      : { name: 'kaufen', text: 'Muss ich noch kaufen', bild: 'tasche', meldung: 'Noch zu kaufen', aktionen: [{ id, aktion: 'kaufen', an: true }] },
+  ];
+}
+
+/** Einträge für die Warteschlange. Jeder eine Millisekunde später: Bei gleicher Zeit entschiede der Zufall über die Reihenfolge. */
+export const eintraege = (liste, jetzt, neueId) => liste.map((e, i) => ({ id: neueId(), zeit: new Date(jetzt + i).toISOString(), ...e }));

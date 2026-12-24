@@ -1,10 +1,11 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen, faellig } from './logic.js?v=2026-12-24a';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24a';
-import { vonUnten } from './blatt.js?v=2026-12-24a';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-24a';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, fertigAktionen, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-24b';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24b';
+import { vonUnten } from './blatt.js?v=2026-12-24b';
+import { gedruecktHalten, wischbar, gleitend, amWerk } from './gesten.js?v=2026-12-24b';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-24b';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -67,6 +68,11 @@ const genre = (b) => (b.genre ? String(b.genre).split(/[,;]/)[0].trim() : '');
   zeile.innerHTML = '<div class="suchrahmen"><span class="filtermarke" id="filterMarke" hidden></span></div><button type="button" class="abbrechen" id="abbrechen" hidden>Abbrechen</button>';
   feld.replaceWith(zeile);
   zeile.firstChild.append(feld);
+  // Schmale Zeile mit dem kleinen Titel, sobald der große hinausgerollt ist (24.12.2026).
+  const oben = document.createElement('div'); oben.id = 'oben'; oben.setAttribute('aria-hidden', 'true');
+  oben.innerHTML = '<span></span>';
+  oben.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  document.body.prepend(oben);
 }
 
 /** Was die App zeigt: Stand vom Mac plus alle noch nicht übernommenen Änderungen. */
@@ -112,9 +118,14 @@ async function laden() {
   }
   neuBerechnen();
   // Das Formular unter „Hinzufügen“ nicht neu zeichnen, sonst geht beim Tippen die Tastatur zu.
-  if (tab !== 'neu') zeichnen(); else zustandZeigen();
+  // Und nicht, solange ein Finger wischt oder das Menü offen ist: Dann danach.
+  zeichnenWartet = amWerk();
+  if (tab !== 'neu' && !zeichnenWartet) zeichnen(); else zustandZeigen();
   blattAuffrischen();
 }
+
+let zeichnenWartet = false;
+function nachGeste() { if (zeichnenWartet && !amWerk()) { zeichnenWartet = false; if (tab !== 'neu') zeichnen(); } }
 
 async function hochladen(s = sync()) {
   const mit = faellig(offen, Date.now());
@@ -128,7 +139,9 @@ async function hochladen(s = sync()) {
 
 function einreihen(eintrag, text, blattNeu = true) {
   // Eine Änderung oder mehrere zusammen, dann in einem Rutsch hochgeladen.
-  for (const e of [eintrag].flat()) offen.push({ id: crypto.randomUUID(), zeit: new Date().toISOString(), ...e });
+  // Was sich noch zurücknehmen ließ, gilt damit: Sonst käme es erst nach dieser Änderung an.
+  if (offen.some((x) => x.bis)) { offen = offen.map(({ bis, ...x }) => x); $('#hinweis').classList.remove('zeigen'); }
+  offen.push(...eintraege([eintrag].flat(), Date.now(), () => crypto.randomUUID()));
   merke('offen', offen);
   neuBerechnen(); zeichnen(); if (blatt && blattNeu) blattZeichnen();
   if (text) hinweis(text);
@@ -180,17 +193,14 @@ function hinweis(text, zurueck = null) {
 // Statt einer Rückfrage: sofort weg, aber erst nach BEDENK_MS hochgeladen. So lange nimmt „Rückgängig“ es spurlos zurück (24.12.2026).
 // Schließt man die App vorher, geht die Änderung beim nächsten Öffnen hoch.
 const BEDENK_MS = 7000;
-function ablehnen(buchId) {
-  const id = crypto.randomUUID();
-  schliessen();
-  offen.push({ id, zeit: new Date().toISOString(), aktion: { id: buchId, aktion: 'ablehnen' }, bis: Date.now() + BEDENK_MS });
-  merke('offen', offen);
-  neuBerechnen(); zeichnen();
-  setTimeout(() => { if (offen.some((x) => x.id === id)) hochladenLeise(); }, BEDENK_MS + 50);
-  hinweis('Vorschlag ausgeblendet', () => {
-    offen = offen.filter((x) => x.id !== id); merke('offen', offen);
-    neuBerechnen(); zeichnen();
-  });
+function mitRueckweg(aktionen, text) {
+  const jetztMs = Date.now();
+  const neue = eintraege(aktionen.map((aktion) => ({ aktion, bis: jetztMs + BEDENK_MS })), jetztMs, () => crypto.randomUUID());
+  const ids = new Set(neue.map((x) => x.id));
+  const setze = (liste) => { offen = liste; merke('offen', offen); neuBerechnen(); gleitend($('#inhalt'), zeichnen); };
+  setze([...offen, ...neue]);
+  setTimeout(() => { if (offen.some((x) => ids.has(x.id))) hochladenLeise(); }, BEDENK_MS + 50);
+  hinweis(text, () => setze(offen.filter((x) => !ids.has(x.id))));
 }
 
 function finde(id) {
@@ -205,8 +215,9 @@ function finde(id) {
 const coverURLs = new Map();
 const ohneCover = (titel) => Object.assign(document.createElement('div'), { className: 'ohne', textContent: titel });
 let warten = Promise.resolve();
+const coverSchluessel = (name, sha) => `https://cover.buecherregal/${encodeURIComponent(name)}@${sha}`;
 async function coverHolen(name, sha) {
-  const schluessel = `https://cover.buecherregal/${encodeURIComponent(name)}@${sha}`;
+  const schluessel = coverSchluessel(name, sha);
   if (coverURLs.has(schluessel)) return coverURLs.get(schluessel);
   const cache = 'caches' in globalThis ? await caches.open('regal-cover-v1') : null;
   let blob = cache ? await (await cache.match(schluessel))?.blob() : null;
@@ -234,11 +245,22 @@ function coverFuellen(wurzel) {
 function huelle(b, extra = '') {
   const sha = b.cover && ansicht?.cover?.[b.cover];
   let bild;
-  if (sha) bild = `<img data-cover="${esc(b.cover)}" data-sha="${esc(sha)}" data-titel="${esc(b.titel)}" alt="" decoding="async">`;
+  const da = sha && coverURLs.get(coverSchluessel(b.cover, sha)); // schon geladen: sofort zeigen, sonst blitzt es beim Neuzeichnen
+  if (da) bild = `<img src="${esc(da)}" alt="">`;
+  else if (sha) bild = `<img data-cover="${esc(b.cover)}" data-sha="${esc(sha)}" data-titel="${esc(b.titel)}" alt="" decoding="async">`;
   else if (b.coverUrl) bild = `<img src="${esc(b.coverUrl)}" alt="" loading="lazy" decoding="async">`;
   else bild = `<div class="ohne">${esc(b.titel)}</div>`;
   return `<div class="huelle">${bild}${extra}</div>`;
 }
+
+// Zeichen für Menü und Wischen, im Strich der Leiste unten.
+const zeichen = Object.fromEntries(Object.entries({
+  lesezeichen: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.5L6 20V5a1 1 0 0 1 1-1z"/>',
+  haken: '<circle cx="12" cy="12" r="8.2"/><path d="m8.4 12.3 2.5 2.5 4.8-5.3"/>',
+  kreuz: '<circle cx="12" cy="12" r="8.2"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  buch: '<path d="M12 6.8C10.3 5.4 7.8 5 4 5v13c3.8 0 6.3.4 8 1.8 1.7-1.4 4.2-1.8 8-1.8V5c-3.8 0-6.3.4-8 1.8zM12 6.8v13"/>',
+  tasche: '<path d="M5.5 8.5h13l.9 10.3a1.2 1.2 0 0 1-1.2 1.2H5.8a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8.8 11V7.5a3.2 3.2 0 0 1 6.4 0V11"/>',
+}).map(([k, d]) => [k, `<svg class="z-${k}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`]));
 
 function karte(b, mitNr) {
   let extra = '';
@@ -255,8 +277,8 @@ function abschnitt(name, buecher, mitNr) {
 }
 
 function vzeile(b, text) {
-  return `<button type="button" class="vzeile" data-id="${esc(b.id)}">${huelle(b)}<div class="text">
-    <div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}${genre(b) ? ' · ' + esc(genre(b)) : ''}</div>${text ? `<div class="klein">${esc(text)}</div>` : ''}</div></button>`;
+  return `<div class="wisch"><div class="hinter" aria-hidden="true">${zeichen.lesezeichen}${zeichen.kreuz}</div><button type="button" class="vzeile" data-id="${esc(b.id)}">${huelle(b)}<div class="text">
+    <div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}${genre(b) ? ' · ' + esc(genre(b)) : ''}</div>${text ? `<div class="klein">${esc(text)}</div>` : ''}</div></button></div>`;
 }
 
 function startSeite() {
@@ -397,11 +419,29 @@ function sucheZeigen() {
   $('#suche').style.paddingLeft = filter ? `${m.offsetWidth + 40}px` : '';
   $('#suche').placeholder = filter ? 'Darin suchen' : 'Titel oder Autor suchen';
   $('#abbrechen').hidden = !stoebernOffen;
+  kopfMasse();
+}
+
+/** Beim Suchen bleibt die Suchzeile oben stehen, sonst rollt der ganze Kopf hinaus und die schmale Zeile kommt. */
+function kopfMasse() {
+  const wurzel = document.documentElement.style, kopf = $('#kopf');
+  document.body.classList.toggle('sucht', stoebernOffen);
+  if (stoebernOffen) {
+    const ab = document.querySelector('.suchzeile').offsetTop - parseFloat(getComputedStyle(kopf).paddingTop);
+    wurzel.setProperty('--suchab', `${ab}px`); wurzel.setProperty('--kopf', `${kopf.offsetHeight - ab}px`);
+  } else wurzel.removeProperty('--kopf');
+  kopfStand();
+}
+function kopfStand() {
+  const y = window.scrollY, oben = $('#oben');
+  oben.classList.toggle('streifen', !stoebernOffen && y > 2);
+  oben.classList.toggle('zeigen', !stoebernOffen && y > $('#titel').offsetHeight + 2);
+  $('#kopf').classList.toggle('gescrollt', y > 4);
 }
 
 function zeichnen() {
   document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === tab && k.setAttribute('aria-current', 'page')));
-  $('#titel').textContent = namen[tab];
+  $('#titel').textContent = namen[tab]; $('#oben').firstChild.textContent = namen[tab];
   $('#suche').style.display = tab === 'neu' || tab === 'verbinden' || tab === 'lesejahr' ? 'none' : '';
   // Kreis oben rechts auf allen Seiten außer „Hinzufügen“ (Cedrik, 22.12.2026).
   $('#zumVerbinden').style.visibility = tab === 'neu' ? 'hidden' : '';
@@ -492,8 +532,8 @@ function blattAuffrischen() {
   blattWartet = !!blatt && fenster.amFinger();
   if (blatt && !blattWartet && document.activeElement?.id !== 'notiz') blattZeichnen();
 }
-function oeffnen(neuesBlatt) {
-  blatt = neuesBlatt; gelesenWahl = false;
+function oeffnen(neuesBlatt, mitJahr = false) {
+  blatt = neuesBlatt; gelesenWahl = mitJahr;
   blattZeichnen();
   $('#blatt').classList.remove('geht'); $('#blatt').classList.add('auf'); $('#schleier').classList.add('auf');
   $('#blattInhalt').scrollTop = 0;
@@ -611,10 +651,7 @@ function wechseln(ziel) {
   zeichnen(); window.scrollTo(0, 0);
 }
 
-// Höhe der Kopfzeile für die haftenden Abschnitts-Überschriften (Jahre unter „Gelesen“).
-if ('ResizeObserver' in globalThis) {
-  new ResizeObserver(() => document.documentElement.style.setProperty('--kopf', `${$('#kopf').offsetHeight}px`)).observe($('#kopf'));
-}
+if ('ResizeObserver' in globalThis) new ResizeObserver(kopfMasse).observe($('#kopf'));
 
 // Ereignisse
 document.querySelector('nav').addEventListener('click', (e) => {
@@ -633,6 +670,37 @@ $('#abbrechen').addEventListener('click', () => {
 $('#filterMarke').addEventListener('click', (e) => {
   if (!e.target.closest('#filterWeg')) return;
   filter = null; filterTeil = 'alle'; zeichnen(); window.scrollTo(0, 0);
+});
+// Vor dem Tippen angemeldet: Ein Wisch oder das Loslassen nach dem Halten zählt nicht als Tipp.
+gedruecktHalten($('#inhalt'), '.karte[data-id], .vzeile[data-id]', {
+  inhalt(el) {
+    const f = finde(el.dataset.id);
+    if (!f) return '';
+    const sternreihe = f.art === 'buch' && f.b.status === 'gelesen' && !f.b.liestGerade
+      ? `<div class="menue-sterne">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="menuitem" data-m="stern-${n}" class="${(f.b.bewertung || 0) >= n ? 'voll' : ''}" aria-label="${n} Sterne">★</button>`).join('')}</div>` : '';
+    return sternreihe + menuePunkte(f, jetzt()).map((p) => `<button type="button" role="menuitem" data-m="${p.name}"${p.rot ? ' class="rot"' : ''}>${zeichen[p.bild]}<span>${esc(p.text)}</span></button>`).join('');
+  },
+  waehle(el, wert) {
+    const f = finde(el.dataset.id);
+    if (!f) return;
+    if (wert.startsWith('stern-')) {
+      const n = +wert.slice(6), zahl = f.b.bewertung === n ? 0 : n;
+      mitRueckweg([{ id: f.b.id, aktion: 'bewerten', zahl }], !zahl ? 'Bewertung entfernt' : zahl === 1 ? '1 Stern' : `${zahl} Sterne`);
+      return;
+    }
+    if (wert === 'schon') { oeffnen({ art: 'buch', id: f.b.id }, true); return; }
+    const p = menuePunkte(f, jetzt()).find((x) => x.name === wert);
+    if (p) mitRueckweg(p.aktionen, p.meldung);
+  },
+  zu: nachGeste,
+});
+wischbar($('#inhalt'), {
+  fertig(id, ziel) {
+    const f = finde(id);
+    const p = f && menuePunkte(f, jetzt()).find((x) => x.name === (ziel === 'rechts' ? 'liste' : 'weg'));
+    if (p) mitRueckweg(p.aktionen, p.meldung); else zeichnen();
+  },
+  losgelassen: nachGeste,
 });
 $('#inhalt').addEventListener('click', (e) => {
   const fertig = e.target.closest('[data-fertig]');
@@ -738,7 +806,7 @@ $('#blattInhalt').addEventListener('click', (e) => {
       aendern({ id, aktion: 'annehmen', text: 'gelesen', jahr: v ? +v : null }, 'Als gelesen eingetragen');
       break;
     }
-    case 'ablehnen': ablehnen(id); break;
+    case 'ablehnen': schliessen(); mitRueckweg([{ id, aktion: 'ablehnen' }], 'Vorschlag ausgeblendet'); break;
     case 'zurLeseliste': aendern({ id, aktion: 'status', text: 'leseliste' }, 'Auf die Leseliste verschoben'); break;
     case 'gelesen': aendern({ id, aktion: 'status', text: 'gelesen', jahr: jetzt() }, 'Als gelesen eingetragen'); break;
   }
@@ -759,7 +827,7 @@ $('#blattInhalt').addEventListener('change', (e) => {
   if (t.dataset.act === 'jahr') aendern({ id, aktion: 'jahr', jahr: t.value ? +t.value : null });
 });
 
-window.addEventListener('scroll', () => $('#kopf').classList.toggle('gescrollt', window.scrollY > 4), { passive: true });
+window.addEventListener('scroll', kopfStand, { passive: true });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { const n = $('#notiz'); if (n) notizSichern(n); } // beim Wechseln in eine andere App sichern
   else if (!beschaeftigt) laden();

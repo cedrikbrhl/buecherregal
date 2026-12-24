@@ -1,7 +1,7 @@
 // Bücherregal: Abgleich mit dem privaten Repository cedrikbrhl/buecherregal-daten (21.12.2026).
 // Liest stand.json (schreibt nur der Mac) und hängt Änderungen an aenderungen.json an.
 // Der Schlüssel (fein abgestufter Token, nur dieses Repository, nur Inhalte) liegt nur auf dem Gerät.
-import { zusammenAenderungen } from './logic.js?v=2026-12-24a';
+import { zusammenAenderungen } from './logic.js?v=2026-12-24b';
 
 export class SyncError extends Error {
   constructor(kind, message) {

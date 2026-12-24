@@ -58,7 +58,7 @@ test('ohne Netz: Seite mit Zusatz in der Adresse findet die gespeicherte Seite',
 test('Installation speichert jedes Modul mit genau der Adresse, unter der es geladen wird', () => {
   const lies = (n) => readFileSync(new URL(`../site/${n}`, import.meta.url), 'utf8');
   const schale = lies('sw.js').match(/SCHALE = \[([^\]]*)\]/)[1];
-  const module = ['app.js', 'sync.js', 'logic.js', 'suche.js'].flatMap((n) => [...lies(n).matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]));
+  const module = ['app.js', 'sync.js', 'logic.js', 'suche.js', 'gesten.js'].flatMap((n) => [...lies(n).matchAll(/from '\.\/([^']+)'/g)].map((m) => m[1]));
   assert.ok(module.length >= 4);
   for (const m of new Set(module)) assert.ok(schale.includes(`'${m}'`), `${m} fehlt in SCHALE`);
   assert.equal(new Set(module.map((m) => m.split('?v=')[1])).size, 1, 'alle Module mit derselben Versionsnummer');
