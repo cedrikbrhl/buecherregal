@@ -13,11 +13,12 @@ test('die Fläche steht mittig unter dem Finger und bleibt in der Leiste', () =>
 
 /** Leiste mit vier Feldern zu 100 × 50, oben bei y = 700. */
 function aufbau({ gewaehlt = 0, platz = String(gewaehlt) } = {}) {
-  const hoerer = {}, stil = platz === null ? {} : { '--i': platz }, klassen = new Set(), geklickt = [], gezeigt = [];
+  const hoerer = {}, stil = platz === null ? {} : { '--i': platz }, geholt = [], klassen = new Set(), geklickt = [], gezeigt = [];
   const leiste = {
     isConnected: true,
     style: { setProperty: (k, v) => { stil[k] = v; }, getPropertyValue: (k) => stil[k] ?? '', removeProperty: (k) => { delete stil[k]; } },
     classList: { add: (k) => klassen.add(k), remove: (k) => klassen.delete(k) },
+    animate: (bilder, wie) => geholt.push([bilder, wie]),
     getBoundingClientRect: () => ({ top: 700, bottom: 750 }),
     querySelectorAll: () => felder,
   };
@@ -29,7 +30,7 @@ function aufbau({ gewaehlt = 0, platz = String(gewaehlt) } = {}) {
   const wurzel = { addEventListener: (art, f) => { hoerer[art] = f; } };
   leisteWischen(wurzel, 'nav', 'button', { zeige: (l, i) => gezeigt.push(i) });
   const los = (art, x, y, mehr = {}) => hoerer[art]({ pointerId: 1, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y, target: { closest: () => leiste }, ...mehr });
-  return { hoerer, stil, klassen, geklickt, gezeigt, leiste, los };
+  return { hoerer, stil, geholt, klassen, geklickt, gezeigt, leiste, los };
 }
 
 test('ziehen und loslassen öffnet das Feld unter dem Finger, und zwar erst beim Loslassen', () => {
@@ -42,6 +43,26 @@ test('ziehen und loslassen öffnet das Feld unter dem Finger, und zwar erst beim
   a.los('pointerup', 260, 725);
   assert.deepEqual(a.geklickt, [2]);
   assert.ok(!a.klassen.has('zieht'));
+});
+
+// Cedrik, 26.12.2026: „die Fläche ist sehr träge“. Ein Übergang fing bei jeder Bewegung neu an, die Fläche hing ein halbes Feld zurück.
+test('beim Ziehen klebt die Fläche am Finger: kein Übergang auf ihrem Platz', () => {
+  const regel = readFileSync(new URL('../site/app.css', import.meta.url), 'utf8').match(/nav\.zieht::before ?\{([^}]*)\}/)[1];
+  const dauer = regel.match(/transition: ?([^;}]*)/)[1];
+  assert.doesNotMatch(dauer, /translate|all/);
+  assert.match(dauer, /^transform /); // nur das Abheben ist weich
+  assert.doesNotMatch(regel, /translateX/);
+});
+
+test('zu Beginn holt der Finger die Fläche einmal weich heran, danach nicht mehr', () => {
+  const a = aufbau({ gewaehlt: 3 });
+  a.los('pointerdown', 50, 720); a.los('pointermove', 60, 720); a.los('pointermove', 80, 720); a.los('pointermove', 180, 720);
+  assert.equal(a.geholt.length, 1);
+  const [bilder, wie] = a.geholt[0];
+  assert.deepEqual(bilder.translate, ['290px', '0px']); // Feld 3 steht bei 300, der Finger will 10
+  assert.equal(wie.composite, 'add');
+  assert.equal(wie.pseudoElement, '::before');
+  assert.ok(wie.duration <= 200);
 });
 
 test('normales Tippen bleibt dem Knopf überlassen', () => {

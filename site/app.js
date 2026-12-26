@@ -1,12 +1,12 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-26c';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-26c';
-import { vonUnten } from './blatt.js?v=2026-12-26c';
-import { gedruecktHalten, wischbar, gleitend, amWerk, stapelTasten, herunterziehen } from './gesten.js?v=2026-12-26c';
-import { leisteWischen } from './leiste.js?v=2026-12-26c';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-26c';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-26d';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-26d';
+import { vonUnten } from './blatt.js?v=2026-12-26d';
+import { gedruecktHalten, wischbar, gleitend, amWerk, stapelTasten, herunterziehen } from './gesten.js?v=2026-12-26d';
+import { leisteWischen } from './leiste.js?v=2026-12-26d';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-26d';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen

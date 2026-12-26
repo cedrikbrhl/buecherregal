@@ -7,7 +7,7 @@ export function stelleUnter(x, links, breite, n) { return Math.min(n - 1, Math.m
 
 /**
  * `leiste` und `feld` sind Auswahlen; die Leiste darf zwischendurch neu entstehen. Die Fläche folgt über `--i`, währenddessen trägt
- * die Leiste die Klasse `zieht`. `zeige(leiste, i, stelle)` hebt Feld i hervor (-1: keins), `aktuell(leiste, felder)` nennt das gewählte.
+ * die Leiste die Klasse `zieht`. Dann darf auf ihrem Platz kein Übergang liegen: Er finge bei jeder Bewegung neu an und hinkte hinterher. `zeige(leiste, i, stelle)` hebt Feld i hervor (-1: keins), `aktuell(leiste, felder)` nennt das gewählte.
  * Geöffnet wird mit einem Klick auf das Feld, also genau wie beim Antippen.
  */
 export function leisteWischen(wurzel, leiste, feld, { zeige = () => {}, aktuell = (l, felder) => felder.findIndex((f) => f.getAttribute('aria-current')) } = {}) {
@@ -48,6 +48,9 @@ export function leisteWischen(wurzel, leiste, feld, { zeige = () => {}, aktuell 
     z.i = nah ? Math.round(s) : z.von;
     z.s = s;
     stelle(z, s);
+    // Einmal weich heranholen: der Weg von der alten Stelle zum Finger, der Rest folgt sofort.
+    if (!z.geholt && z.von >= 0) z.l.animate({ translate: [(z.von - s) * z.breite + 'px', '0px'] }, { duration: 160, easing: 'ease-out', composite: 'add', pseudoElement: '::before' });
+    z.geholt = true;
     zeige(z.l, z.i, s);
   });
   wurzel.addEventListener('pointerup', (e) => ende(e, true));
