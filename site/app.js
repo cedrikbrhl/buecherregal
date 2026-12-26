@@ -1,11 +1,11 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-24c';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-24c';
-import { vonUnten } from './blatt.js?v=2026-12-24c';
-import { gedruecktHalten, wischbar, gleitend, amWerk } from './gesten.js?v=2026-12-24c';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-24c';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-26a';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-26a';
+import { vonUnten } from './blatt.js?v=2026-12-26a';
+import { gedruecktHalten, wischbar, gleitend, amWerk, stapelTasten, herunterziehen } from './gesten.js?v=2026-12-26a';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-26a';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -48,6 +48,7 @@ let blatt = null;
 const stellen = {};                        // Bereich → Rollstelle
 const herkunft = { lesejahr: 'start', verbinden: 'start' }; // Unterseite → wohin der Zurück-Pfeil führt
 let gelesenWahl = false;
+let stapelWahl = null;                     // im Bücherstapel gewähltes Buch (id); null = das zuletzt gelesene
 let lesejahrWahl = null;                   // im Lesejahr gewähltes Jahr; null = das neueste
 let neu = { titel: '', autor: '', treffer: null, laeuft: false, fehler: '' };
 let beschaeftigt = false;
@@ -108,8 +109,10 @@ function demoFetch() {
 const sync = () => createSync(demo ? { token, fetch: demoFetch() } : { token, repo });
 
 // Abgleich
-async function laden() {
-  if (!token || laedt) return;
+let lauf = null;
+/** Läuft schon ein Abgleich, wartet man auf denselben. */
+function laden() { return token ? lauf ??= abgleichen().finally(() => { lauf = null; }) : Promise.resolve(); }
+async function abgleichen() {
   laedt = true;
   inzwischen = [];
   try {
@@ -371,7 +374,7 @@ function lesejahrSeite() {
 
 // Bücherstapel wie in der Mac-App (21.12.2026, Cedrik: „Bekommen wir den Bücherstapel sauber in die mobile
 // Version?“): je Stapel bis 200 Punkte hoch, das zuerst gelesene Buch unten, die Dicke nach Seiten, die Farbe
-// nach Genre. Antippen öffnet das Buch.
+// nach Genre. Antippen wählt ein Buch, die Karte darüber zeigt es und öffnet die Details (26.12.2026).
 const fest = (t) => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) & 0xffff, 7);
 function stapelBild(l) {
   const klasse = (g) => (g == null ? 'g-ohne' : g === '' ? 'g-weitere' : `g${l.farbGenres.indexOf(g)}`);
@@ -383,10 +386,24 @@ function stapelBild(l) {
     const versatz = ((h >> 4) % 7) - 3;                       // leicht verschoben wie bei einem echten Stapel
     const art = (h >> 8) % 3;
     const ohne = seitenZahl(b.seiten) == null;
-    return `<button type="button" class="lage ${klasse(farbGruppe(b, l.farbGenres))} art${art}${ohne ? ' ohne-s' : ''}" data-id="${esc(b.id)}"
+    return `<button type="button" class="lage ${klasse(farbGruppe(b, l.farbGenres))} art${art}${ohne ? ' ohne-s' : ''}${b === wahl ? ' an' : ''}" data-id="${esc(b.id)}"
       style="height:${buchDicke(b).toFixed(1)}px;width:${breite}%;transform:translateX(${versatz * 1.2}px)" aria-label="${esc(b.titel)}"></button>`;
   };
-  return `${legende}<div class="stapelreihe">${l.stapel.map((st) => `<div class="stapel-s">${st.map(lage).join('')}</div>`).join('')}</div>`;
+  const alle = l.stapel.flat(), wahl = alle.find((b) => b.id === stapelWahl) ?? alle.at(-1);
+  return `${legende}<div class="stapelwahl" aria-live="polite">${wahl ? stapelKarte(wahl) : ''}</div><div class="stapelreihe">${l.stapel.map((st) => `<div class="stapel-s">${st.map(lage).join('')}</div>`).join('')}</div>`;
+}
+
+const stapelKarte = (b) => `<button type="button" class="vzeile" data-id="${esc(b.id)}">${huelle(b)}<div class="text"><div class="t">${esc(b.titel)}</div><div class="a">${esc(b.autor)}</div>
+  <div class="klein">${[seitenZahl(b.seiten) ? `${zahlText(seitenZahl(b.seiten))} Seiten` : '', esc(genre(b)), b.bewertung ? `<span class="sterne">${sterne(b.bewertung)}</span>` : ''].filter(Boolean).join(' · ')}</div></div>
+  <svg class="weiter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`;
+/** Nur Karte und Markierung wechseln, der Stapel bleibt stehen. */
+function stapelWaehlen(el) {
+  const f = finde(el.dataset.id), reihe = el.closest('.stapelreihe'), karte = reihe?.previousElementSibling;
+  if (!f || !karte) return;
+  stapelWahl = f.b.id;
+  reihe.querySelectorAll('.lage.an').forEach((x) => x.classList.remove('an'));
+  el.classList.add('an');
+  karte.innerHTML = stapelKarte(f.b); coverFuellen(karte);
 }
 
 function verbindenSeite() {
@@ -476,7 +493,10 @@ function kopfStand() {
 
 function zeichnen() {
   const markiert = tab === 'lesejahr' ? 'start' : tab; // das Lesejahr gehört zur Startseite
-  document.querySelectorAll('nav button').forEach((k) => k.toggleAttribute('aria-current', false) || (k.dataset.tab === markiert && k.setAttribute('aria-current', 'page')));
+  const leiste = document.querySelector('nav'), knoepfe = [...leiste.querySelectorAll('button')], platz = knoepfe.findIndex((k) => k.dataset.tab === markiert);
+  knoepfe.forEach((k, i) => (i === platz ? k.setAttribute('aria-current', 'page') : k.removeAttribute('aria-current')));
+  leiste.classList.toggle('ohne-wahl', platz < 0);
+  if (platz >= 0) leiste.style.setProperty('--i', platz);
   document.querySelectorAll('.zurueck').forEach((k) => { k.hidden = !token || !(tab in herkunft); });
   $('#titel').textContent = namen[tab]; $('#oben span').textContent = namen[tab];
   $('#suche').style.display = tab === 'neu' || tab === 'verbinden' || tab === 'lesejahr' ? 'none' : '';
@@ -751,6 +771,14 @@ gedruecktHalten($('#inhalt'), '.karte[data-id], .vzeile[data-id]', {
   },
   zu: nachGeste,
 });
+stapelTasten($('#inhalt'), '.stapelreihe', '.lage', { waehle: stapelWaehlen, losgelassen: nachGeste });
+herunterziehen({
+  darf: () => !!token && !blatt && tab !== 'neu',
+  async lade() {
+    await laden();
+    if (!fehler && !$('#hinweis').matches('.zeigen.mit-knopf')) hinweis('Aktualisiert');
+  },
+});
 wischbar($('#inhalt'), {
   fertig(id, ziel) {
     const f = finde(id);
@@ -767,7 +795,7 @@ $('#inhalt').addEventListener('click', (e) => {
     return;
   }
   const lj = e.target.closest('[data-lj]');
-  if (lj) { lesejahrWahl = +lj.dataset.lj; zeichnen(); return; }
+  if (lj) { lesejahrWahl = +lj.dataset.lj; stapelWahl = null; zeichnen(); return; }
   const fi = e.target.closest('[data-filter]');
   if (fi) {
     const art = fi.dataset.filter, wert = fi.dataset.wert;

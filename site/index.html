@@ -26,11 +26,11 @@
 <div id="verbindung"><div id="verbindungText"></div><button type="button" id="nochmal">Erneut versuchen</button></div>
 <main id="inhalt"><div class="status">Bücher werden geladen …</div></main>
 <nav>
-  <button type="button" data-tab="start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>Start</button>
-  <button type="button" data-tab="gelesen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5C4.7 20 4 19.3 4 18.5z"/><path d="M13 4h5.5c.8 0 1.5.7 1.5 1.5v13c0 .8-.7 1.5-1.5 1.5H13z"/><path d="M6.5 8h2M15.5 8h2"/></svg>Gelesen</button>
-  <button type="button" data-tab="leseliste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M7 3.5h10c.6 0 1 .4 1 1v16l-6-4-6 4v-16c0-.6.4-1 1-1z"/></svg>Leseliste</button>
-  <button type="button" data-tab="vorschlaege"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M10 4.5l1.6 4.4 4.4 1.6-4.4 1.6L10 16.5l-1.6-4.4L4 10.5l4.4-1.6zM17.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>Vorschläge</button>
-  <button type="button" data-tab="neu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>Hinzufügen</button>
+  <button type="button" data-tab="start" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path class="f" d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg></button>
+  <button type="button" data-tab="gelesen" aria-label="Gelesen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path class="f" d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5C4.7 20 4 19.3 4 18.5z"/><path class="f" d="M13 4h5.5c.8 0 1.5.7 1.5 1.5v13c0 .8-.7 1.5-1.5 1.5H13z"/><path class="cut" d="M6.5 8h2M15.5 8h2"/></svg></button>
+  <button type="button" data-tab="leseliste" aria-label="Leseliste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path class="f" d="M7 3.5h10c.6 0 1 .4 1 1v16l-6-4-6 4v-16c0-.6.4-1 1-1z"/></svg></button>
+  <button type="button" data-tab="vorschlaege" aria-label="Vorschläge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path class="f" d="M10 4.5l1.6 4.4 4.4 1.6-4.4 1.6L10 16.5l-1.6-4.4L4 10.5l4.4-1.6zM17.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
+  <button type="button" data-tab="neu" aria-label="Hinzufügen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle class="f" cx="12" cy="12" r="8.5"/><path class="cut" d="M12 8v8M8 12h8"/></svg></button>
 </nav>
 <div id="schleier"></div>
 <section id="blatt" aria-modal="true" role="dialog"><div class="blatt-kopf"><button type="button" class="fertig" id="zu">Fertig</button></div><div class="blatt-inhalt" id="blattInhalt"></div></section>

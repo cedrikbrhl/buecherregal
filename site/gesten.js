@@ -1,5 +1,6 @@
 // Gesten wie in iOS-Apps (24.12.2026): Buch gedrückt halten öffnet ein Menü, Vorschläge lassen sich zur Seite wischen.
-import { tempo } from './blatt.js?v=2026-12-24c';
+// 26.12.2026: Herunterziehen aktualisiert, im Bücherstapel wählt der Finger ein Buch.
+import { tempo } from './blatt.js?v=2026-12-26a';
 
 const KURVE = 'cubic-bezier(.24, .23, .16, 1)', HALTE_MS = 420, ZITTERN = 8, RAND = 12, FUGE = 10;
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,9 +24,22 @@ export function menueOrt(r, m, f) {
   return { x, y: Math.min(y + r.h + FUGE, unten - m.h), hebe: y - r.y, links, darunter: true };
 }
 
-let menue = null, wisch = null;
-/** Solange ein Finger wischt oder ein Menü offen ist, darf die Liste nicht neu gezeichnet werden. */
-export const amWerk = () => !!menue || !!wisch;
+/** Wie weit ist oben heruntergezogen? 0 bis 1; ab 1 lädt das Loslassen neu. */
+export const zugAnteil = (d) => klemme(d / 75, 0, 1);
+
+/** Welches Rechteck liegt dem Punkt am nächsten? Index oder -1, wenn alle weiter weg sind als ein Fingerbreit. */
+export function naechstes(x, y, rechtecke, weit = 28) {
+  let wahl = -1, best = weit;
+  rechtecke.forEach((r, i) => {
+    const d = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.b), Math.max(r.y - y, 0, y - r.y - r.h));
+    if (d < best) { best = d; wahl = i; }
+  });
+  return wahl;
+}
+
+let menue = null, wisch = null, tastet = false;
+/** Solange ein Finger wischt, über den Stapel fährt oder ein Menü offen ist, darf die Liste nicht neu gezeichnet werden. */
+export const amWerk = () => !!menue || !!wisch || tastet;
 
 const maß = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, b: r.width, h: r.height }; };
 
@@ -184,6 +198,74 @@ export function wischbar(wurzel, { fertig, losgelassen = () => {} }) {
     }, dauer);
   });
   wurzel.addEventListener('click', (e) => { if (performance.now() < schluckt) { e.preventDefault(); e.stopPropagation(); } schluckt = 0; }, true);
+}
+
+/**
+ * Bücherstapel `reihe` (Auswahl) in `wurzel`: Antippen oder kurz halten und darüberfahren wählt das nächste `teil`.
+ * `waehle(el)` kommt bei jedem Wechsel, `losgelassen()` nach dem Darüberfahren. Ohne Halten rollt die Seite wie gewohnt.
+ */
+export function stapelTasten(wurzel, reihe, teil, { waehle, losgelassen = () => {} }) {
+  let start = null, zuletzt = null;
+  const nimm = (r, x, y) => {
+    const l = [...r.querySelectorAll(teil)], el = l[naechstes(x, y, l.map(maß))];
+    if (el && el !== zuletzt) { zuletzt = el; waehle(el); }
+  };
+  const lass = () => { clearTimeout(start?.uhr); start = null; };
+  wurzel.addEventListener('pointerdown', (e) => {
+    lass(); zuletzt = null;
+    const r = e.target.closest(reihe);
+    if (!r || !e.isPrimary || e.pointerType === 'mouse' || amWerk()) return;
+    start = { r, id: e.pointerId, x: e.clientX, y: e.clientY, uhr: setTimeout(() => { tastet = true; nimm(r, start.x, start.y); }, 170) };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    if (tastet) nimm(start.r, e.clientX, e.clientY);
+    else if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > ZITTERN) lass();
+  });
+  wurzel.addEventListener('touchmove', (e) => { if (tastet && e.cancelable) e.preventDefault(); }, { passive: false });
+  for (const art of ['pointerup', 'pointercancel']) document.addEventListener(art, (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    lass();
+    if (tastet) { tastet = false; losgelassen(); }
+  });
+  wurzel.addEventListener('click', (e) => {
+    const r = e.target.closest(reihe);
+    if (!r) return;
+    e.stopPropagation(); // sonst öffnet der Tipp das Buch sofort
+    // Mit Tastatur oder VoiceOver gibt es keine Stelle, nur das Buch selbst.
+    if (e.detail) nimm(r, e.clientX, e.clientY); else { const el = e.target.closest(teil); if (el) waehle(el); }
+  }, true);
+}
+
+/**
+ * Herunterziehen zum Aktualisieren, nur in der App vom Homescreen (Browser haben das selbst). Wie im News Hub (src/pull.js):
+ * Das Gummiband des iPhones zieht, scrollY wird negativ, der Pfeil steht in der Lücke darüber. `lade()` liefert ein Versprechen.
+ */
+export function herunterziehen({ darf, lade }) {
+  if (!navigator.standalone) return;
+  const el = document.createElement('div');
+  let von = false, bereit = false, laeuft = false;
+  el.className = 'zug'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
+  document.body.append(el);
+  // Nur wer schon oben steht und mit einem Finger zieht; das Nachfedern nach schnellem Rollen zählt nicht.
+  addEventListener('touchstart', (e) => { von = !laeuft && e.touches.length === 1 && scrollY <= 0 && !amWerk() && darf(); bereit = false; }, { passive: true });
+  addEventListener('scroll', () => {
+    if (laeuft) return;
+    const p = von ? zugAnteil(-scrollY) : 0;
+    bereit = p === 1;
+    el.classList.remove('fertig'); el.classList.toggle('bereit', bereit);
+    el.style.opacity = p; el.style.transform = `rotate(${Math.round(p * 270)}deg)`;
+  }, { passive: true });
+  addEventListener('touchcancel', () => { bereit = false; }, { passive: true });
+  addEventListener('touchend', async () => {
+    if (laeuft || !von || !bereit) return;
+    laeuft = true; bereit = false;
+    el.removeAttribute('style'); el.className = 'zug laeuft';
+    // Kurz sichtbar bleiben, auch wenn der Abgleich sofort fertig ist.
+    await Promise.allSettled([lade(), new Promise((r) => setTimeout(r, 650))]);
+    el.className = 'zug fertig'; laeuft = false; von = false;
+  }, { passive: true });
 }
 
 /** Führt `tun()` aus (zeichnet die Liste neu) und lässt alles mit data-id an seinen neuen Platz gleiten, statt zu springen. */

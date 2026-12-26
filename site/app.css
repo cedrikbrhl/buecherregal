@@ -37,16 +37,29 @@ h1 { font: 700 30px/1.15 var(--serif); margin: 4px 0 0; letter-spacing: -.01em; 
 .suchfeld::placeholder { color: var(--leise); }
 
 main { overflow-x: clip; padding: 0 0 calc(env(safe-area-inset-bottom) + 96px); min-height: 60vh; }
-/* Leiste unten: Form und Lage wie in News Hub und Duo (24.12.2026), Farben vom Bücherregal */
+/* Leiste unten: Lage wie in News Hub und Duo, seit 26.12.2026 nur Symbole in fünf gleich breiten Feldern (Cedrik).
+   Die Fläche unter dem gewählten Symbol gleitet mit; --i setzt zeichnen(). */
 nav { --rand: calc(6px + env(safe-area-inset-bottom) * .45); position: fixed; bottom: var(--rand); left: max(12px, var(--rand)); right: max(12px, var(--rand)); z-index: 10;
-  display: flex; max-width: 480px; margin: 0 auto; padding: 4px; border: .5px solid var(--linie); border-radius: 999px; box-shadow: 0 6px 28px rgba(0,0,0,.14);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 420px; margin: 0 auto; padding: 4px; border: .5px solid var(--linie); border-radius: 999px; box-shadow: 0 6px 28px rgba(0,0,0,.14);
   background: color-mix(in srgb, var(--papier) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
-/* Breite nach dem Wort: Sonst schneiden die runden Enden der aktiven Fläche „Vorschläge“ und „Hinzufügen“ an. */
-nav button { flex: 1 1 auto; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 0 3px; border: 0; border-radius: 999px;
-  background: none; color: var(--text); font-size: 10.5px; line-height: 1.1; font-weight: 600; cursor: pointer; transition: background .25s, color .25s; }
-nav svg { width: 24px; height: 24px; transition: transform .15s; } nav svg * { stroke-width: 1.9; }
+nav::before { content: ""; grid-area: 1 / 1; border-radius: 999px; background: var(--aus); transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .38s cubic-bezier(.3, 1.2, .4, 1), opacity .2s; }
+nav.ohne-wahl::before { opacity: 0; }
+nav button { grid-row: 1; position: relative; min-height: 50px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--text); font-size: 0; cursor: pointer; transition: color .25s; }
+nav button:nth-of-type(1) { grid-column: 1; } nav button:nth-of-type(2) { grid-column: 2; } nav button:nth-of-type(3) { grid-column: 3; } nav button:nth-of-type(4) { grid-column: 4; } nav button:nth-of-type(5) { grid-column: 5; }
+nav svg { width: 27px; height: 27px; transition: transform .15s; } nav svg * { stroke-width: 1.7; }
 nav button:active svg { transform: scale(.9); }
-nav button[aria-current="page"] { color: var(--akzent); background: var(--aus); }
+nav button:focus-visible { outline: 2px solid var(--akzent); outline-offset: -3px; }
+nav button[aria-current="page"] { color: var(--akzent); }
+nav button[aria-current="page"] .f { fill: currentColor; } nav button[aria-current="page"] .cut { stroke: var(--papier); }
+
+/* Herunterziehen zum Aktualisieren, siehe gesten.js (26.12.2026): steht in der Lücke, die das Gummiband oben öffnet. */
+.zug { position: fixed; z-index: 7; top: calc(env(safe-area-inset-top) + 10px); left: 50%; width: 38px; height: 38px; margin-left: -19px; display: grid; place-items: center; border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 8%, var(--papier)); color: var(--leise); opacity: 0; pointer-events: none; }
+.zug svg { width: 19px; height: 19px; }
+.zug:is(.bereit, .laeuft) { color: var(--akzent); }
+.zug.laeuft { opacity: 1; animation: dreht .8s linear infinite; }
+.zug.fertig { opacity: 0; transition: opacity .25s; }
+@keyframes dreht { to { rotate: 360deg; } }
 
 .abschnitt h2 { font: 600 20px/1.25 var(--serif); margin: 10px 0 4px; padding: 10px 16px 8px;
   position: sticky; top: var(--kopf, 0px); z-index: 4; background: color-mix(in srgb, var(--papier) 90%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
@@ -245,7 +258,15 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .g-weitere.art1::before, .g-weitere.art1::after { background: rgba(120, 95, 60, .12); }
 .lage.ohne-s { background: none; box-shadow: none; border: 1.2px dashed var(--f); }
 .lage.ohne-s::before, .lage.ohne-s::after { display: none; }
-.lage:active { filter: brightness(1.12); }
+/* Antippen oder mit gehaltenem Finger darüberfahren wählt ein Buch: Es rückt heraus, darüber steht, welches es ist (26.12.2026). */
+.stapelwahl { margin: 0 16px 18px; }
+.stapelwahl .vzeile { box-sizing: border-box; width: 100%; height: 96px; align-items: center; }
+.stapelwahl .vzeile .huelle { width: 48px; }
+.stapelwahl .t { -webkit-line-clamp: 2; } .stapelwahl .klein { -webkit-line-clamp: 1; margin-top: 2px; }
+.stapelwahl .weiter { flex: none; width: 18px; height: 18px; color: var(--leise); }
+.stapelreihe { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lage { transition: translate .22s cubic-bezier(.3, 1.3, .5, 1); }
+.lage.an { translate: 9px 0; z-index: 1; box-shadow: 0 0 0 1.5px var(--papier), 0 0 0 3.5px var(--akzent), 0 3px 8px rgba(0,0,0,.3); }
 
 /* Stöbern unter der Suche (22.12.2026) */
 .suchzeile { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -324,4 +345,4 @@ textarea:focus, .eingabe:focus { border-color: var(--akzent); }
 .menue-sterne .voll { color: var(--gold); } .menue-sterne button:is(.an, :active) { background: var(--aus); color: var(--gold); }
 @media (prefers-color-scheme: dark) { .menue-karte .rot { color: #ff8a73; } }
 @media (hover: hover) { .menue-karte > button:hover { background: var(--aus); } }
-@media (prefers-reduced-motion: reduce) { .menue *, #oben *, #oben::before, #oben::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .menue *, #oben *, #oben::before, #oben::after, nav::before, .lage { transition: none; } .zug.laeuft { animation: none; } }
