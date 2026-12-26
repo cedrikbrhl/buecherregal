@@ -51,6 +51,7 @@ nav button:active svg { transform: scale(.9); }
 nav button:focus-visible { outline: 2px solid var(--akzent); outline-offset: -3px; }
 nav button[aria-current="page"] { color: var(--akzent); }
 nav button[aria-current="page"] .f { fill: currentColor; } nav button[aria-current="page"] .cut { stroke: var(--papier); }
+nav button:not([aria-current="page"]) .gefuellt, nav button[aria-current="page"] .umriss { display: none; } /* gefüllt brauchen die Bücher Abstand */
 
 /* Herunterziehen zum Aktualisieren, siehe gesten.js (26.12.2026): steht in der Lücke, die das Gummiband oben öffnet. */
 .zug { position: fixed; z-index: 7; top: calc(env(safe-area-inset-top) + 10px); left: 50%; width: 38px; height: 38px; margin-left: -19px; display: grid; place-items: center; border-radius: 50%;

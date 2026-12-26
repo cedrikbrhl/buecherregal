@@ -32,3 +32,12 @@ test('Bücherstapel: der Tipp trifft das nächste Buch, auch knapp daneben; weit
   assert.equal(naechstes(150, 10, r), -1);
   assert.equal(naechstes(5, 5, []), -1);
 });
+
+// Cedrik, 26.12.2026: „eindeutig … und gut aussehen im ausgewählten und abgewählten Zustand“
+test('jedes Symbol füllt sich beim Auswählen, „Gelesen“ zeigt drei Bücher statt eines Schranks', () => {
+  const nav = readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').match(/<nav>[\s\S]*<\/nav>/)[0];
+  const tasten = nav.match(/<button[\s\S]*?<\/button>/g);
+  assert.equal(tasten.length, 5);
+  for (const t of tasten) assert.match(t, /class="f"/);
+  assert.equal(tasten[1].match(/<rect class="f"/g)?.length, 3);
+});
