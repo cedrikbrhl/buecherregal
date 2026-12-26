@@ -1,11 +1,12 @@
 // Bücherregal Web-App (21.12.2026): sieht aus wie die Xcode-App, Daten über GitHub.
 // Liest stand.json (vom Mac) und aenderungen.json; eigene Änderungen werden nur angehängt.
 // Versionsnummer an den Modulen: Sonst kann ein zwischengespeichertes altes Modul die neue App am Start hindern (22.12.2026).
-import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-26b';
-import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-26b';
-import { vonUnten } from './blatt.js?v=2026-12-26b';
-import { gedruecktHalten, wischbar, gleitend, amWerk, stapelTasten, herunterziehen } from './gesten.js?v=2026-12-26b';
-import { sucheOpenLibrary } from './suche.js?v=2026-12-26b';
+import { anwenden, lesejahr, buchDicke, farbGruppe, startUeberblick, vergleichText, sortiert, suche as sucheIn, seitenZahl, zusammenAenderungen, rundeTitel, stoebern, filtern, initialen, regalGenres, faellig, menuePunkte, eintraege } from './logic.js?v=2026-12-26c';
+import { createSync, encodeContent, readLink, linkFuer, kuerzelPruefen, STANDARD_REPO, SyncError } from './sync.js?v=2026-12-26c';
+import { vonUnten } from './blatt.js?v=2026-12-26c';
+import { gedruecktHalten, wischbar, gleitend, amWerk, stapelTasten, herunterziehen } from './gesten.js?v=2026-12-26c';
+import { leisteWischen } from './leiste.js?v=2026-12-26c';
+import { sucheOpenLibrary } from './suche.js?v=2026-12-26c';
 
 const $ = (s) => document.querySelector(s);
 const jetzt = () => new Date().getFullYear(); // immer frisch: die App bleibt auch über Silvester offen
@@ -736,6 +737,7 @@ document.querySelector('nav').addEventListener('click', (e) => {
   if (k.dataset.tab === tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   wechseln(k.dataset.tab, stellen[k.dataset.tab]);
 });
+leisteWischen(document, 'nav', 'button', { zeige: (leiste, i) => leiste.querySelectorAll('button').forEach((k, n) => (n === i ? k.setAttribute('aria-current', 'page') : k.removeAttribute('aria-current'))) });
 $('#zumVerbinden').addEventListener('click', () => wechseln('verbinden'));
 $('#suche').addEventListener('input', (e) => { suche = e.target.value; zeichnen(); });
 $('#suche').addEventListener('focus', () => { if (!stoebernOffen) { stoebernOffen = true; zeichnen(); window.scrollTo(0, 0); } });

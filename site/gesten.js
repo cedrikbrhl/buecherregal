@@ -1,6 +1,6 @@
 // Gesten wie in iOS-Apps (24.12.2026): Buch gedrückt halten öffnet ein Menü, Vorschläge lassen sich zur Seite wischen.
 // 26.12.2026: Herunterziehen aktualisiert, im Bücherstapel wählt der Finger ein Buch.
-import { tempo } from './blatt.js?v=2026-12-26b';
+import { tempo } from './blatt.js?v=2026-12-26c';
 
 const KURVE = 'cubic-bezier(.24, .23, .16, 1)', HALTE_MS = 420, ZITTERN = 8, RAND = 12, FUGE = 10;
 const ruhig = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
